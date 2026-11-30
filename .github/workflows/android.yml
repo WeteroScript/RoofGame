@@ -54,6 +54,19 @@ jobs:
           printf '\nexport/android/android_sdk_path = "%s"\n' "$ANDROID_HOME" >> "$SETTINGS"
           printf 'export/android/java_sdk_path = "%s"\n' "$JAVA_HOME" >> "$SETTINGS"
 
+      - name: Smoke test game startup
+        run: |
+          set -euo pipefail
+          timeout 120s godot --headless --path . --quit-after 30 > startup.log 2>&1 || {
+            cat startup.log
+            exit 1
+          }
+          cat startup.log
+          if grep -E "SCRIPT ERROR:|ERROR:" startup.log; then
+            echo "Godot reported startup errors"
+            exit 1
+          fi
+
       - name: Export debug APK
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
