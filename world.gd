@@ -1,0 +1,324 @@
+extends Node3D
+
+const HOUSES := {
+	9: preload("res://buildings/house_9.tscn"),
+	12: preload("res://buildings/house_12.tscn"),
+	16: preload("res://buildings/house_16.tscn"),
+}
+const Player = preload("res://player.gd")
+
+var _rng := RandomNumberGenerator.new()
+var _geometry := {}
+var _primitives := {}
+var _materials := {}
+var _obstacles := StaticBody3D.new()
+
+
+func _ready() -> void:
+	_rng.seed = 198609
+	_obstacles.name = "CourtyardCollision"
+	add_child(_obstacles)
+	_daylight()
+	_terrain()
+	_playground()
+	_street_furniture()
+	_plantings()
+	_surroundings()
+	_flush_geometry()
+	_add_house(9, Vector3(-36, 0, 0), PI / 2)
+	_add_house(12, Vector3(0, 0, -30), 0)
+	_add_house(16, Vector3(36, 0, 0), -PI / 2)
+	var player := Player.new()
+	player.name = "Player"
+	player.position = Vector3(0, 0.12, 33)
+	player.rotation.y = 0.0
+	add_child(player)
+
+
+func _add_house(floor_count: int, at: Vector3, yaw: float) -> void:
+	var scene: PackedScene = HOUSES[floor_count]
+	var house := scene.instantiate() as Node3D
+	house.position = at
+	house.rotation.y = yaw
+	add_child(house)
+
+
+func _daylight() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#698fa8")
+	sky_mat.sky_horizon_color = Color("#afc3cb")
+	sky_mat.ground_horizon_color = Color("#d2ceba")
+	sky_mat.ground_bottom_color = Color("#787968")
+	sky_mat.sun_angle_max = 3.2
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#d6e1e6")
+	env.ambient_light_energy = 0.55
+	env.fog_enabled = true
+	env.fog_density = 0.0024
+	env.fog_light_color = Color("#abbaaf")
+	var horizon := WorldEnvironment.new()
+	horizon.environment = env
+	add_child(horizon)
+	var sunlight := DirectionalLight3D.new()
+	sunlight.name = "AfternoonSun"
+	sunlight.rotation_degrees = Vector3(-38, 36, 0)
+	sunlight.light_color = Color("#ffead6")
+	sunlight.light_energy = 0.23
+	sunlight.shadow_enabled = true
+	sunlight.directional_shadow_max_distance = 130
+	add_child(sunlight)
+
+
+# Batching by primitive and paint keeps the scenery inexpensive even from the roofs.
+func _instance(kind: String, paint: String, at: Vector3, size: Vector3, axes := Basis.IDENTITY) -> void:
+	var key := kind + ":" + paint
+	if not _geometry.has(key):
+		_geometry[key] = []
+	_geometry[key].append(Transform3D(axes * Basis.from_scale(size), at))
+
+
+func _box(at: Vector3, size: Vector3, paint: String, solid := false, yaw := 0.0) -> void:
+	var axes := Basis(Vector3.UP, yaw)
+	_instance("box", paint, at, size, axes)
+	if solid:
+		var shape := BoxShape3D.new()
+		shape.size = size
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		collision.transform = Transform3D(axes, at)
+		_obstacles.add_child(collision)
+
+
+func _pole(at: Vector3, height: float, radius: float, paint: String) -> void:
+	_instance("tube", paint, at, Vector3(radius * 2, height, radius * 2))
+
+
+func _rod(a: Vector3, b: Vector3, radius: float, paint: String) -> void:
+	var direction := b - a
+	var axes := Basis(Quaternion(Vector3.UP, direction.normalized()))
+	_instance("tube", paint, (a + b) * 0.5, Vector3(2 * radius, direction.length(), 2 * radius), axes)
+
+
+func _primitive(kind: String) -> Mesh:
+	if not _primitives.has(kind):
+		match kind:
+			"box":
+				_primitives[kind] = BoxMesh.new()
+			"tube":
+				var tube := CylinderMesh.new()
+				tube.height = 1
+				tube.top_radius = 0.5
+				tube.bottom_radius = 0.5
+				tube.radial_segments = 8
+				tube.rings = 0
+				_primitives[kind] = tube
+			"leaves":
+				var crown := SphereMesh.new()
+				crown.height = 1
+				crown.radius = 0.5
+				crown.radial_segments = 9
+				crown.rings = 4
+				_primitives[kind] = crown
+	return _primitives[kind]
+
+
+func _flush_geometry() -> void:
+	for key: String in _geometry:
+		var parts := key.split(":")
+		var paint := parts[1]
+		if not _materials.has(paint):
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(paint)
+			mat.roughness = 0.91
+			_materials[paint] = mat
+		var transforms: Array = _geometry[key]
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = _primitive(parts[0])
+		batch.instance_count = transforms.size()
+		for i in transforms.size():
+			batch.set_instance_transform(i, transforms[i])
+		var prop := MultiMeshInstance3D.new()
+		prop.multimesh = batch
+		prop.material_override = _materials[paint]
+		add_child(prop)
+	_geometry.clear()
+
+
+func _terrain() -> void:
+	_box(Vector3(0, -0.28, 0), Vector3(400, 0.5, 400), "#85815f", true)
+	_box(Vector3(0, -0.02, -1), Vector3(111, 0.04, 101), "#848580")
+	# Worn light curbs enclose the lawns, with gaps between islands for footpaths.
+	for side in [-1, 1]:
+		_lawn(Vector2(18 * side, -10), Vector2(12, 14))
+		_lawn(Vector2(18 * side, 10), Vector2(12, 12))
+		_lawn(Vector2(40 * side, 29), Vector2(21, 14))
+		_lawn(Vector2(38 * side, -31), Vector2(20, 18))
+	_lawn(Vector2(0, 29), Vector2(43, 10))
+	_box(Vector3(0, 0.003, 41), Vector3(111, 0.018, 8), "#50555a")
+	for x in range(-52, 55, 8):
+		_box(Vector3(x, 0.015, 41), Vector3(3.4, 0.018, 0.1), "#d0ccb4")
+	for z in range(38, 45, 1):
+		_box(Vector3(0, 0.017, z), Vector3(3.8, 0.022, 0.42), "#d5cdb2")
+	# Outer fence marks the playable quarter from all elevations.
+	for z in [-48, 47]:
+		_fence(Vector3(-54, 0, z), Vector3(54, 0, z))
+	for x in [-54, 54]:
+		_fence(Vector3(x, 0, -48), Vector3(x, 0, 47))
+
+
+func _lawn(center: Vector2, size: Vector2) -> void:
+	var at := Vector3(center.x, 0.028, center.y)
+	_box(at, Vector3(size.x, 0.075, size.y), "#89905e")
+	for side in [-1, 1]:
+		_box(at + Vector3(side * size.x * 0.5, 0.012, 0), Vector3(0.17, 0.12, size.y), "#b7b6a5")
+		_box(at + Vector3(0, 0.012, side * size.y * 0.5), Vector3(size.x, 0.12, 0.17), "#b7b6a5")
+
+
+func _fence(a: Vector3, b: Vector3) -> void:
+	var length := a.distance_to(b)
+	var along_x := is_equal_approx(a.z, b.z)
+	var spans := ceili(length / 2.8)
+	for i in spans + 1:
+		var p := a.lerp(b, float(i) / spans)
+		_box(p + Vector3.UP * 0.8, Vector3(0.14, 1.6, 0.14), "#505d58")
+	for height in [0.36, 1.36]:
+		var size := Vector3(length, 0.09, 0.07) if along_x else Vector3(0.07, 0.09, length)
+		_box((a + b) / 2 + Vector3.UP * height, size, "#607065")
+	var barrier := Vector3(length, 2.5, 0.15) if along_x else Vector3(0.15, 2.5, length)
+	var fence_shape := BoxShape3D.new()
+	fence_shape.size = barrier
+	var fence_collision := CollisionShape3D.new()
+	fence_collision.position = (a + b) / 2 + Vector3.UP * 1.25
+	fence_collision.shape = fence_shape
+	_obstacles.add_child(fence_collision)
+
+
+func _playground() -> void:
+	_box(Vector3(0, 0.019, 0), Vector3(16, 0.06, 23), "#b6a17a")
+	# A painted Soviet climbing dome, with staggered polygon rings.
+	var rings := [Vector2(2.4, 0.1), Vector2(2.05, 1.25), Vector2(1.15, 2.28), Vector2(0.12, 2.62)]
+	var hub := Vector3(-2.8, 0, -3)
+	for level in rings.size() - 1:
+		for i in 8:
+			var angle := i * TAU / 8 + level * TAU / 16
+			var p := hub + Vector3(cos(angle) * rings[level].x, rings[level].y, sin(angle) * rings[level].x)
+			for offset in [-1, 1]:
+				var angle2: float = angle + offset * TAU / 16
+				var q := hub + Vector3(cos(angle2) * rings[level + 1].x, rings[level + 1].y, sin(angle2) * rings[level + 1].x)
+				_rod(p, q, 0.044, "#b16b44" if level % 2 == 0 else "#517e84")
+			var next := angle + TAU / 8
+			_rod(p, hub + Vector3(cos(next) * rings[level].x, rings[level].y, sin(next) * rings[level].x), 0.044, "#d5a45d")
+	# Paired A-frames, steel crossbar and rubber swing seats.
+	for x in [1.0, 6.2]:
+		for z in [2.8, 5.8]:
+			_rod(Vector3(x, 0, z), Vector3(x, 3, 4.3), 0.072, "#578984")
+	_rod(Vector3(0.85, 3, 4.3), Vector3(6.35, 3, 4.3), 0.085, "#ca994b")
+	for x in [2.4, 4.8]:
+		for dx in [-0.32, 0.32]:
+			_rod(Vector3(x + dx, 0.57, 4.25), Vector3(x + dx, 2.95, 4.3), 0.015, "#535a55")
+		_box(Vector3(x, 0.55, 4.25), Vector3(0.77, 0.11, 0.38), "#705249", true)
+	for z in [4.0, 7.5]:
+		_box(Vector3(-4.4, 0.17, z), Vector3(4, 0.29, 0.17), "#be9762", true)
+	for x in [-6.4, -2.4]:
+		_box(Vector3(x, 0.17, 5.75), Vector3(0.17, 0.29, 3.65), "#698780", true)
+	_box(Vector3(-4.4, 0.065, 5.75), Vector3(3.8, 0.09, 3.38), "#d9bd88")
+
+
+func _street_furniture() -> void:
+	for z in [-11.0, 2.0, 13.0]:
+		for side in [-1, 1]:
+			var x: float = 12.8 * side
+			_bench(Vector3(x, 0, z), side * PI / 2)
+	for x in [-21, 0, 21]:
+		_bench(Vector3(x, 0, 24.8), 0)
+	for p in [Vector2(-25, 11), Vector2(-12, -18), Vector2(12, -18), Vector2(25, 11), Vector2(-20, 33), Vector2(20, 33)]:
+		var base := Vector3(p.x, 0, p.y)
+		_pole(base + Vector3.UP * 2.6, 5.2, 0.095, "#697375")
+		_rod(base + Vector3.UP * 5.15, base + Vector3(0.75, 5.4, 0), 0.06, "#697375")
+		_box(base + Vector3(0.86, 5.42, 0), Vector3(0.86, 0.16, 0.42), "#4a5355")
+		_box(base + Vector3(0.86, 5.32, 0), Vector3(0.63, 0.07, 0.32), "#e5dcc1")
+	for i in 6:
+		_car(Vector3(-34 + i * 12, 0, 35.6), ["#768a88", "#a87654", "#9c9b82", "#738298", "#aa9474", "#7c8a73"][i])
+
+
+func _bench(at: Vector3, yaw: float) -> void:
+	var axes := Basis(Vector3.UP, yaw)
+	for dx in [-0.86, 0.86]:
+		_box(at + axes * Vector3(dx, 0.22, 0), Vector3(0.2, 0.44, 0.6), "#99988b", false, yaw)
+		_box(at + axes * Vector3(dx, 0.72, 0.2), Vector3(0.07, 0.57, 0.07), "#465c57", false, yaw)
+	for z in [-0.2, 0.0, 0.2]:
+		_box(at + axes * Vector3(0, 0.47, z), Vector3(2.25, 0.09, 0.16), "#90684c", true, yaw)
+	for y in [0.73, 0.93]:
+		_box(at + axes * Vector3(0, y, 0.23), Vector3(2.25, 0.15, 0.06), "#916c50", false, yaw)
+
+
+func _car(at: Vector3, paint: String) -> void:
+	_box(at + Vector3.UP * 0.64, Vector3(4.1, 0.71, 1.58), paint, true)
+	_box(at + Vector3(-0.15, 1.19, 0), Vector3(2.22, 0.54, 1.42), "#536671", true)
+	_box(at + Vector3(-0.15, 1.47, 0), Vector3(2.22, 0.09, 1.45), paint)
+	for side in [-1, 1]:
+		_box(at + Vector3(-0.2, 1.19, side * 0.715), Vector3(0.12, 0.52, 0.025), paint)
+		for x in [-1.28, 1.28]:
+			_instance("tube", "#3d4140", at + Vector3(x, 0.34, 0.74 * side), Vector3(0.67, 0.2, 0.67), Basis(Vector3.RIGHT, PI / 2))
+		_box(at + Vector3(2.055, 0.74, 0.52 * side), Vector3(0.03, 0.18, 0.35), "#e2d7b0")
+		_box(at + Vector3(-2.055, 0.74, 0.53 * side), Vector3(0.03, 0.17, 0.35), "#ab5844")
+
+
+func _plantings() -> void:
+	for side in [-1, 1]:
+		for z in [-16.0, -7.0, 9.0, 15.0]:
+			_tree(Vector3(side * _rng.randf_range(17.0, 22.0), 0, z), _rng.randf_range(4.6, 6.3))
+		for z in [-39, -29, -21, 22, 31]:
+			_tree(Vector3(side * _rng.randf_range(43.0, 48.0), 0, z), _rng.randf_range(6.0, 8.0))
+	for x in [-17, -9, 8, 18]:
+		_tree(Vector3(x, 0, 30), _rng.randf_range(5.4, 6.8))
+	for x in range(-49, 50, 7):
+		_tree(Vector3(x, 0, 45), _rng.randf_range(5.2, 7.3))
+
+
+func _tree(at: Vector3, height: float) -> void:
+	_pole(at + Vector3.UP * height * 0.33, height * 0.66, height * 0.026, "#68685a")
+	_pole(at + Vector3.UP * 0.64, 1.28, height * 0.027, "#cbc8b5")
+	_box(at + Vector3.UP * 0.92, Vector3(0.25, 1.84, 0.25), "#cbc8b5", true)
+	var foliage := ["#929351", "#9a9554", "#8d955c", "#80905b", "#a69c5d", "#8b9351"]
+	var paint: String = foliage[_rng.randi_range(0, foliage.size() - 1)]
+	for i in 6:
+		var angle := i * TAU / 6 + _rng.randf_range(-0.28, 0.28)
+		var offset := Vector3(cos(angle), 0, sin(angle)) * height * 0.15
+		var center := at + Vector3.UP * height * _rng.randf_range(0.62, 0.82) + offset
+		_rod(at + Vector3.UP * height * 0.40, center, height * 0.013, "#666855")
+		var scale_factor := _rng.randf_range(0.85, 1.14)
+		_instance("leaves", paint, center, Vector3(0.39, 0.54, 0.41) * height * scale_factor, Basis(Vector3.UP, angle))
+	_instance("leaves", paint, at + Vector3.UP * height * 0.88, Vector3(0.38, 0.42, 0.37) * height)
+
+
+func _surroundings() -> void:
+	# Interrupted skyline beyond the fence gives the roofs a sense of height.
+	for x in [-96, -60, -20, 23, 68, 106]:
+		_background_block(Vector3(x, 0, -87 - _rng.randf_range(0, 18)), _rng.randi_range(4, 10))
+		_background_block(Vector3(x + 4, 0, 91 + _rng.randf_range(0, 20)), _rng.randi_range(4, 8))
+	for x in [-95, 96]:
+		for z in [-49, -10, 36]:
+			_background_block(Vector3(x, 0, z), _rng.randi_range(4, 8))
+	for i in 49:
+		var x := _rng.randf_range(-88, 88)
+		var z := _rng.randf_range(51, 75) * (-1 if i % 2 else 1)
+		_tree(Vector3(x, 0, z), _rng.randf_range(6.0, 9.0))
+
+
+func _background_block(at: Vector3, levels: int) -> void:
+	var height := levels * 2.9
+	var paint: String = ["#a9a99a", "#b0a596", "#afad9d"][_rng.randi_range(0, 2)]
+	_box(at + Vector3.UP * height * 0.5, Vector3(27, height, 10), paint)
+	_box(at + Vector3.UP * height, Vector3(27.4, 0.32, 10.4), "#78817a")
+	for level in levels:
+		for window in 10:
+			for side in [-1, 1]:
+				var pos := at + Vector3(-12 + window * 2.67, 1.58 + level * 2.9, side * 5.015)
+				_box(pos, Vector3(1.23, 1.32, 0.05), "#77888d")

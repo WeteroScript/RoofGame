@@ -1,0 +1,230 @@
+extends Node3D
+
+const Door = preload("res://door.gd")
+const Lift = preload("res://lift.gd")
+const STOREY := 3.0
+const RISE := 1.5
+const RUN := 3.9
+const FRONT := 5.3
+const BACK := FRONT - RUN
+const PALETTE := {
+	"panel": "#b6ada1", "cream": "#c6b99d", "joint": "#8c847b",
+	"stone": "#9f9c8e", "tar": "#4b5051", "metal": "#586761",
+	"plaster": "#d5c9ad", "green": "#6e9281", "frame": "#ded1b2",
+	"glass": "#455e69", "sky": "#74929a", "lit": "#d8b887",
+	"steel": "#596469", "stripe": "#9b6951", "tile": "#b69b77"
+}
+@export var floors := 9
+var batches := {}
+var solid := StaticBody3D.new()
+var width := 32.0
+
+func _ready() -> void:
+	width = 32.0 if floors == 9 else (26.0 if floors == 12 else 20.0)
+	add_child(solid)
+	var h := STOREY * floors
+	_shell(h)
+	_profile(h)
+	for i in floors:
+		_storey(i)
+		_facade(i)
+	_roof(h)
+	_door(Vector3(-0.75, 0, 7.98), 0, false)
+	var lift := Lift.new()
+	lift.floors = floors
+	lift.position = Vector3(3, 0, 4)
+	add_child(lift)
+	_flush()
+
+# A shared box mesh per colour keeps the detailed facades inexpensive to draw.
+func _box(center: Vector3, size: Vector3, color: String, blocking := false, basis := Basis.IDENTITY) -> void:
+	var transform_local := Transform3D(basis, center)
+	if not batches.has(color):
+		batches[color] = []
+	batches[color].append(transform_local.scaled_local(size))
+	if blocking:
+		_collider(transform_local, size)
+
+func _collider(pose: Transform3D, size: Vector3) -> void:
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	collision.transform = pose
+	solid.add_child(collision)
+
+func _flush() -> void:
+	for key in batches:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(PALETTE[key])
+		material.roughness = 0.32 if key in ["glass", "sky"] else 0.91
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3.ONE
+		mesh.material = material
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = mesh
+		multimesh.instance_count = batches[key].size()
+		for i in multimesh.instance_count:
+			multimesh.set_instance_transform(i, batches[key][i])
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = multimesh
+		add_child(instance)
+	batches.clear()
+
+func _shell(h: float) -> void:
+	var half := width * 0.5
+	var wall := "cream" if floors == 9 else ("panel" if floors == 12 else "stone")
+	# Solid apartment wings leave the circulation core open.
+	for side in [-1, 1]:
+		var wing_width := half - 4.5
+		_box(Vector3(side * (4.5 + wing_width / 2), h / 2, 0), Vector3(wing_width, h, 16), wall, true)
+	_box(Vector3(0,h / 2,-3.95), Vector3(9,h,8.1), wall,true)
+	# Utility riser between the staircase and the lift closes the landing edge.
+	_box(Vector3(0.73,h/2,2.68),Vector3(1.90,h,5.24),"plaster",true)
+	# Front skin, with a real doorway through the ground-floor wall.
+	for side in [-1, 1]:
+		_box(Vector3(side * 2.635,1.5,7.92),Vector3(3.73,3,0.16), wall,true)
+	_box(Vector3(0,2.58,7.92),Vector3(1.54,0.84,0.16),wall,true)
+	_box(Vector3(0,(h+3)/2,7.92),Vector3(9,h-3,0.16),wall,true)
+	_box(Vector3(0,2.55,8.74), Vector3(3.5,0.18,1.5),"stone",true)
+	_sign("ПОДЪЕЗД  1",Vector3(0,2.34,8.025),0,0.0045)
+	_box(Vector3(-1.22,1.5,8.04),Vector3(0.37,0.42,0.07),"green")
+	_sign(str(floors), Vector3(-1.22,1.5,8.09),0,0.01)
+
+func _profile(h: float) -> void:
+	# The slab, sectional block and point tower use different panel rhythms.
+	for side in [-1,1]:
+		if floors == 16:
+			for edge in [-1,1]:
+				_box(Vector3(edge*(width/2-0.36),h/2,side*8.08),Vector3(0.57,h,0.18),"stripe")
+		elif floors == 12:
+			for section in 4:
+				_box(Vector3(0,section*9+0.23,side*8.09),Vector3(width,0.30,0.16),"tile")
+		else:
+			_box(Vector3(0,h-0.20,side*8.10),Vector3(width,0.32,0.18),"cream")
+
+func _storey(i: int) -> void:
+	var y := STOREY * i
+	_box(Vector3(0,y-0.10,6.65),Vector3(9,0.2,2.7),"stone",true)
+	_box(Vector3(-2.2,y+RISE-0.10,0.75),Vector3(4,0.2,1.3),"stone",true)
+	_flight(-3.15,y,-1)
+	_flight(-1.25,y+RISE,1)
+	# Split-level handrails follow both flights along the open central well.
+	for f in 2:
+		var x := -2.32 if f == 0 else -2.07
+		var start_z := FRONT if f == 0 else BACK
+		var end_z := BACK if f == 0 else FRONT
+		var foot := Vector3(x,y + RISE * f,start_z)
+		var end := Vector3(x,foot.y+RISE,end_z)
+		_beam(foot+Vector3.UP*0.9,end+Vector3.UP*0.9,0.055,"metal")
+		for n in 5:
+			var p := foot.lerp(end, n/4.0)
+			_box(p+Vector3.UP*0.45,Vector3(0.035,0.9,0.035),"metal")
+	# Painted plaster and numbered apartment doors on the west lobby wall.
+	_box(Vector3(-4.48,y+1.35,6.55),Vector3(0.055,2.7,2.5),"plaster")
+	_box(Vector3(-4.44,y+0.62,6.55),Vector3(0.055,1.24,2.5),"green")
+	_box(Vector3(-4.4,y+1.05,6.56),Vector3(0.065,2.1,0.92),"stripe")
+	_sign(str(i + 1), Vector3(0.9,y+1.77,7.805),PI,0.012)
+	_box(Vector3(0.9,y+1.77,7.835),Vector3(0.58,0.52,0.06),"green")
+	_box(Vector3(-2.3,y+2.52,7.81),Vector3(0.62,0.14,0.12),"lit")
+
+func _flight(x: float, y: float, direction: int) -> void:
+	var first := FRONT if direction == -1 else BACK
+	var count := 10
+	for j in count:
+		var height := RISE*(j+1)/count
+		var z := first + direction * RUN * (j+0.5)/count
+		_box(Vector3(x,y+height-0.085,z),Vector3(1.86,0.17,RUN/count+0.007),"stone")
+	# Upper face joins both landing elevations flush. Treads are visual.
+	var angle := -direction * atan2(RISE,RUN)
+	var basis := Basis(Vector3.RIGHT,angle)
+	var center := Vector3(x,y+RISE/2,(FRONT+BACK)/2)-basis.y*0.10
+	_collider(Transform3D(basis,center), Vector3(1.86,0.2,sqrt(RISE*RISE+RUN*RUN)))
+
+func _beam(a: Vector3,b: Vector3,thickness: float,color: String) -> void:
+	var basis := Basis.looking_at((b-a).normalized(),Vector3.UP)
+	_box((a+b)/2,Vector3(thickness,thickness,a.distance_to(b)),color,false,basis)
+
+func _facade(i: int) -> void:
+	var y := STOREY*i
+	for side in [-1,1]:
+		var front_z: float = side * 8.03
+		_box(Vector3(0,y+0.10,front_z),Vector3(width,0.065,0.065),"joint")
+		var cols := int(width/3.0)
+		for c in cols:
+			var x := (c-(cols-1)*0.5)*3.0
+			if side == 1 and i == 0 and absf(x)<2.5:
+				continue
+			var z: float = front_z+side*0.035
+			_window(Vector3(x,y+1.65,z),side,false,i+c)
+			var balcony := (c == 1 or c == cols-2) and i>0
+			if floors==16:
+				balcony = c == cols/2 and i>0
+			if balcony:
+				_box(Vector3(x,y+0.25,z+side*0.45),Vector3(2.45,0.15,0.9),"stone")
+				_box(Vector3(x,y+0.7,z+side*0.88),Vector3(2.45,0.85,0.095),"stripe" if floors==9 else "cream")
+				for edge in [-1,1]:
+					_box(Vector3(x+edge*1.17,y+0.7,z+side*0.43),Vector3(0.10,0.85,0.85),"stone")
+			if c<cols-1:
+				_box(Vector3(x+1.5,y+1.5,front_z),Vector3(0.035,2.94,0.04),"joint")
+		for c in 4:
+			var z := (c-1.5)*3.5
+			_window(Vector3(side*(width/2+0.045),y+1.64,z),side,true,i+c)
+		_box(Vector3(side*(width/2+0.03),y+0.1,0),Vector3(0.045,0.065,16),"joint")
+
+func _window(p: Vector3,side: int,end_wall: bool,seed_value: int) -> void:
+	var basis := Basis(Vector3.UP, PI*0.5 if end_wall else 0.0)
+	var glass := "lit" if seed_value%11==3 else ("sky" if seed_value%4==0 else "glass")
+	_box(p, Vector3(1.64,1.49,0.07),"frame",false,basis)
+	_box(p+basis.z*side*0.046,Vector3(1.47,1.31,0.045),glass,false,basis)
+	_box(p+basis.z*side*0.080,Vector3(0.052,1.34,0.04),"frame",false,basis)
+	_box(p-Vector3.UP*0.76,Vector3(1.78,0.09,0.27),"stone",false,basis)
+
+func _roof(h: float) -> void:
+	# Roof slabs surround the stair opening. The upper landing joins the exit.
+	_box(Vector3(0,h-0.12,-3.95),Vector3(width,0.24,8.1),"tar",true)
+	_box(Vector3((-width/2-4.25)/2,h-0.12,4.05),Vector3(width/2-4.25,0.24,7.9),"tar",true)
+	_box(Vector3((width/2-0.22)/2,h-0.12,4.05),Vector3(width/2+0.22,0.24,7.9),"tar",true)
+	_box(Vector3(-2.235,h-0.12,6.65),Vector3(4.03,0.24,2.7),"stone",true)
+	for side in [-1,1]:
+		_box(Vector3(0,h+0.24,side*7.92),Vector3(width,0.48,0.16),"stone",true)
+		_box(Vector3(side*(width/2-0.08),h+0.24,0),Vector3(0.16,0.48,16),"stone",true)
+	# Rooftop stair bulkhead with opening in its east wall.
+	_box(Vector3(-4.27,h+1.25,3.92),Vector3(0.15,2.5,7.72),"plaster",true)
+	for z in [0.1,7.74]:
+		_box(Vector3(-2.24,h+1.25,z),Vector3(4.2,2.5,0.16),"plaster",true)
+	_box(Vector3(-0.16,h+1.25,2.78),Vector3(0.15,2.5,5.4),"plaster",true)
+	_box(Vector3(-0.16,h+1.25,7.38),Vector3(0.15,2.5,0.68),"plaster",true)
+	_box(Vector3(-0.16,h+2.33,6.26),Vector3(0.15,0.34,1.58),"plaster",true)
+	_box(Vector3(-2.22,h+2.6,3.93),Vector3(4.5,0.23,8.02),"tar",true)
+	_door(Vector3(-0.16,h,7.02),PI/2,true)
+	_sign("КРОВЛЯ",Vector3(-0.25,h+2.31,6.26),-PI/2,0.005)
+	# Lift machinery and ventilation above the shaft, clear of the roof doorway.
+	_box(Vector3(3,h+0.91,3.9),Vector3(2.65,1.82,2.52),"plaster",true)
+	_box(Vector3(3,h+1.87,3.9),Vector3(2.90,0.15,2.77),"tar",true)
+	for louver in 6:
+		_box(Vector3(3,h+0.6+louver*0.12,5.18),Vector3(1.45,0.062,0.055),"steel")
+	for k in 3:
+		var x := width/2-2.7-k*3.8
+		_box(Vector3(x,h+0.52,-4.2),Vector3(1.3,1.04,1.05),"stripe",true)
+		_box(Vector3(x,h+1.09,-4.2),Vector3(1.55,0.13,1.3),"stone",true)
+
+func _door(pos: Vector3, yaw: float, rooftop: bool) -> void:
+	var door := Door.new()
+	door.position = pos
+	door.rotation.y = yaw
+	door.roof = rooftop
+	add_child(door)
+
+func _sign(caption: String,pos: Vector3,yaw: float,scale_px: float) -> void:
+	var label := Label3D.new()
+	label.text = caption
+	label.font_size = 40
+	label.pixel_size = scale_px
+	label.modulate = Color("#fff0ce")
+	label.outline_size = 2
+	label.position = pos
+	label.rotation.y = yaw
+	label.visibility_range_end = 40
+	add_child(label)

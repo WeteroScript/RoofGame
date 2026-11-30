@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://building.gd" id="1_house"]
+
+[node name="House16" type="Node3D"]
+script = ExtResource("1_house")
+floors = 16
