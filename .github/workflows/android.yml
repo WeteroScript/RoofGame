@@ -110,11 +110,7 @@ jobs:
             adb logcat -c
             adb shell monkey -p com.weteroscript.roofgame 1
             sleep 15
-            if ! adb shell pidof com.weteroscript.roofgame; then
-              echo "Android app process exited during startup"
-              adb logcat -d -t 1500 | tail -n 200
-              exit 1
-            fi
+            adb shell pidof com.weteroscript.roofgame || (adb logcat -d -t 1500 | tail -n 200; exit 1)
             adb logcat -d -s Godot:V AndroidRuntime:E DEBUG:E | tail -n 100
 
       - name: Upload APK
