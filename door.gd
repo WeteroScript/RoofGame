@@ -15,9 +15,10 @@ func _ready() -> void:
 	trim.albedo_color = Color("#a99d81")
 	trim.metallic = 0.55
 	_part(Vector3(width, 2.13, 0.085), Vector3(width / 2, 1.065, 0), paint)
-	_part(Vector3(0.23, 0.045, 0.15), Vector3(width - 0.19, 1.0, 0.0), trim)
-	for side in [-1, 1]:
-		_part(Vector3(width - 0.18, 0.035, 0.024), Vector3(width / 2, 1.8, side * 0.045), trim)
+	if roof:
+		_part(Vector3(0.23, 0.045, 0.15), Vector3(width - 0.19, 1.0, 0.0), trim)
+		for side in [-1, 1]:
+			_part(Vector3(width - 0.18, 0.035, 0.024), Vector3(width / 2, 1.8, side * 0.045), trim)
 	var collider := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(width, 2.13, 0.085)
@@ -26,6 +27,15 @@ func _ready() -> void:
 	add_child(collider)
 	if roof:
 		_build_padlock()
+	else:
+		var panel := StandardMaterial3D.new()
+		panel.albedo_color = Color("#47796d")
+		for side in [-1,1]:
+			for y in [0.52,1.48]:
+				_part(Vector3(width-0.27,0.76,0.032),Vector3(width/2,y,side*0.047),panel)
+			for y in [0.83,1.17]:
+				_part(Vector3(0.085,0.055,0.115),Vector3(width-0.16,y,side*0.081),trim)
+			_part(Vector3(0.048,0.38,0.06),Vector3(width-0.16,1.0,side*0.143),trim)
 
 func _part(size: Vector3, center: Vector3, mat: Material) -> void:
 	var item := MeshInstance3D.new()

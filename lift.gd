@@ -95,6 +95,7 @@ func _build_car() -> void:
     light.omni_range = 3.0
     _car.add_child(light)
 
+    _mesh(_car, Vector3(0, 2.15, 0.959), Vector3(1.52, 0.10, 0.12), "75796d")
     _car_door = _door_leaves(_car, 0, 1.034, "79857a")
     _car_barrier = _collider(_car, Vector3(0, 1.08, 1.035), Vector3(DOOR_WIDTH, 2.16, 0.07))
 
@@ -265,18 +266,18 @@ func _door_leaves(parent: Node3D, y: float, z: float, tint: String) -> Node3D:
     var door := Node3D.new()
     parent.add_child(door)
     door.position = Vector3(0, y + 1.08, z)
-    for i in 4:
-        _mesh(door, Vector3((i - 1.5) * DOOR_WIDTH / 4.0, 0, 0.015 * (i % 2)),
-            Vector3(DOOR_WIDTH / 4.0 - 0.008, 2.15, 0.025), tint)
+    for side in [-1, 1]:
+        _mesh(door, Vector3(side * DOOR_WIDTH / 4.0, 0, 0.012 * side),
+            Vector3(DOOR_WIDTH / 2.0 + 0.025, 2.17 + 0.008 * side, 0.046), tint)
     return door
 
 
 func _show_doors(index: int, amount: float) -> void:
     for door: Node3D in [_landing_doors[index], _car_door]:
-        for i in 4:
-            var side := -1.0 if i < 2 else 1.0
+        for i in 2:
+            var side := -1.0 if i == 0 else 1.0
             var leaf := door.get_child(i) as Node3D
-            leaf.position.x = lerpf((i - 1.5) * DOOR_WIDTH / 4.0, side * DOOR_WIDTH * 0.625, amount)
+            leaf.position.x = side * lerpf(DOOR_WIDTH / 4.0, 1.13, amount)
 
 
 func _solid(parent: PhysicsBody3D, at: Vector3, dimensions: Vector3, tint: String) -> void:

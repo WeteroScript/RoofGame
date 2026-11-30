@@ -15,7 +15,7 @@ const PALETTE := {
 	"plaster": "#d5c9ad", "green": "#6e9281", "frame": "#ded1b2",
 	"glass": "#455e69", "sky": "#74929a", "lit": "#d8b887",
 	"steel": "#596469", "stripe": "#9b6951", "tile": "#b69b77",
-	"landing": "#fff2df", "tread": "#8798a0", "edge": "#ffe0a2", "enamel": "#3e7864"
+	"wood": "#875a3a", "door_frame": "#384842", "landing": "#fff2df", "tread": "#8798a0", "edge": "#ffe0a2", "enamel": "#3e7864"
 }
 @export var floors := 9
 var batches := {}
@@ -112,10 +112,35 @@ func _shell(h: float) -> void:
 		_box(Vector3(side * 2.635,1.5,7.92),Vector3(3.73,3,0.16), wall,true)
 	_box(Vector3(0,2.58,7.92),Vector3(1.54,0.84,0.16),wall,true)
 	_box(Vector3(0,(wall_height+3)/2,7.92),Vector3(9,wall_height-3,0.16),wall,true)
-	_box(Vector3(0,2.55,8.74), Vector3(3.5,0.18,1.5),"stone",true)
+	_entrance_details()
 	_sign("ПОДЪЕЗД  1",Vector3(0,2.34,8.025),0,0.0045)
 	_box(Vector3(-1.22,1.5,8.04),Vector3(0.37,0.42,0.07),"green")
 	_sign(str(floors), Vector3(-1.22,1.5,8.09),0,0.01)
+
+func _entrance_details() -> void:
+	_box(Vector3(0,2.62,8.90),Vector3(5.35,0.22,1.96),"stone",true)
+	_box(Vector3(0,2.61,9.90),Vector3(5.40,0.16,0.07),"door_frame")
+	for side in [-1,1]:
+		var post_x: float = side * 2.48
+		_box(Vector3(post_x,1.26,9.64),Vector3(0.13,2.52,0.13),"door_frame",true)
+		_box(Vector3(post_x,0.1,9.64),Vector3(0.30,0.20,0.30),"stone",true)
+		_box(Vector3(post_x,2.48,9.64),Vector3(0.28,0.08,0.28),"metal")
+		_box(Vector3(side * 0.81,1.09,8.03),Vector3(0.10,2.18,0.12),"door_frame")
+		var bench_x: float = side * 1.65
+		for leg in [-1,1]:
+			_box(Vector3(bench_x + leg * 0.48,0.22,8.52),Vector3(0.07,0.44,0.39),"metal",true)
+			_box(Vector3(bench_x + leg * 0.48,0.58,8.34),Vector3(0.06,0.42,0.06),"metal")
+		for slat in 3:
+			_box(Vector3(bench_x,0.46,8.38+slat*0.13),Vector3(1.24,0.05,0.115),"wood",true)
+		for slat in 2:
+			_box(Vector3(bench_x,0.64+slat*0.13,8.38),Vector3(1.24,0.115,0.05),"wood",true)
+	_box(Vector3(0,2.18,8.03),Vector3(1.72,0.10,0.12),"door_frame")
+	_box(Vector3(1.02,1.35,8.05),Vector3(0.18,0.31,0.08),"door_frame")
+	_box(Vector3(1.02,1.44,8.094),Vector3(0.11,0.05,0.014),"glass")
+	for row in 4:
+		for col in 3:
+			_box(Vector3(0.979+col*0.041,1.38-row*0.042,8.10),Vector3(0.024,0.025,0.018),"steel")
+	_box(Vector3(0,2.43,8.28),Vector3(0.38,0.08,0.19),"lit")
 
 func _profile(h: float) -> void:
 	# The slab, sectional block and point tower use different panel rhythms.
@@ -170,14 +195,16 @@ func _flight(x: float, y: float, direction: int, stair_width: float) -> void:
 	for j in count:
 		var height := RISE*(j+1)/count
 		var z := first + direction * RUN * (j+0.5)/count
-		_box(Vector3(x,y+height/2,z),Vector3(stair_width,height,RUN/count),"tread")
+		_box(Vector3(x,y+height-0.09,z),Vector3(stair_width,0.18,RUN/count),"tread")
 		var nose := z - direction * (RUN/count-0.045)/2
 		_box(Vector3(x,y+height+0.012,nose),Vector3(stair_width,0.022,0.065),"edge")
 	# Solid risers close the voids; the invisible ramp keeps movement smooth.
 	var angle := -direction * atan2(RISE,RUN)
 	var basis := Basis(Vector3.RIGHT,angle)
 	var center := Vector3(x,y+RISE/2,(FRONT+BACK)/2)-basis.y*0.10
-	_collider(Transform3D(basis,center), Vector3(stair_width,0.2,sqrt(RISE*RISE+RUN*RUN)))
+	var length := sqrt(RISE*RISE+RUN*RUN)
+	_box(center-basis.y*0.14,Vector3(stair_width-0.025,0.21,length),"stone",false,basis)
+	_collider(Transform3D(basis,center), Vector3(stair_width,0.2,length))
 
 func _beam(a: Vector3,b: Vector3,thickness: float,color: String) -> void:
 	var basis := Basis.looking_at((b-a).normalized(),Vector3.UP)
