@@ -7,7 +7,7 @@ var destination := Vector3.ZERO
 func prompt(player: Node3D) -> String:
 	if tool.is_empty():
 		return caption
-	return caption if not player.has_item(tool) else caption + " · в комплекте"
+	return caption if player.get("selected_item") != tool else caption + " · выбран"
 
 func interact(player: Node3D) -> void:
 	if not tool.is_empty():

@@ -1,18 +1,7 @@
 extends RefCounted
 
 const Interaction = preload("res://district_interaction.gd")
-const CATALOG := [
-	["screwdriver", "Отвёртка", "Первый этап игровой головоломки"],
-	["lockpick", "Отмычка", "Второй этап игровой головоломки"],
-	["light", "Фонарь", "Подсветка перед игроком"],
-	["gloves", "Перчатки", "Быстрее подъём по лестнице люка"],
-	["shoes", "Кроссовки", "Уверенный разгон и торможение"],
-	["compass", "Компас", "Курс в градусах"],
-	["binoculars", "Бинокль", "Экранная кнопка приближения"],
-	["altimeter", "Высотомер", "Высота над улицей"],
-	["map", "Карта", "Название текущего района"],
-	["rangefinder", "Дальномер", "Расстояние до точки под прицелом"],
-]
+const Tools = preload("res://lock_tools.gd")
 
 var world: Node3D
 
@@ -105,19 +94,22 @@ func shop(at: Vector3) -> void:
 		world._box(at+Vector3(side*4.85,1.48,5),Vector3(6.8,2.95,0.18),"#527675",true)
 	world._box(at+Vector3(0,3.13,5.08),Vector3(16.7,0.62,0.3),"#ad6332")
 	add_sign("МАГАЗИН ИНСТРУМЕНТОВ",at+Vector3(0,3.16,5.27),0.015)
-	for i in CATALOG.size():
-		var entry: Array = CATALOG[i]
+	var catalog := Tools.COVER.keys() + Tools.LOCK.keys()
+	for i in catalog.size():
+		var item: String = catalog[i]
+		var title := Tools.label_for(item)
+		var stage_label := "Защита замка" if i < Tools.COVER.size() else "Механизм замка"
 		var x := -6.0 + (i % 5) * 3.0
 		var z := -3.1 if i < 5 else 0.9
 		var stand := at+Vector3(x,0.72,z)
 		world._box(stand+Vector3(0,-0.36,0),Vector3(1.9,0.72,0.78),"#664c3d",true)
-		var display := terminal(stand+Vector3(0,0.38,0),entry[1]+" · "+entry[2],Vector3.ZERO,"#365c59")
+		var display := terminal(stand+Vector3(0,0.38,0),title+" · "+stage_label,Vector3.ZERO,"#365c59")
 		var sample_color := "#d0a269" if i % 2 == 0 else "#acc6c3"
 		world._box(stand+Vector3(0,0.75,0),Vector3(0.18+0.08*(i%4),0.17,0.18),sample_color)
 		if i in [0,1,2,6,9]:
 			world._box(stand+Vector3(0,0.87,0),Vector3(0.48,0.085,0.12),"#666f6d")
-		display.tool = entry[0]
-		add_sign(entry[1],stand+Vector3(0,0.40,0.22),0.007)
+		display.tool = item
+		add_sign(title,stand+Vector3(0,0.40,0.22),0.007)
 	var light := OmniLight3D.new()
 	light.position = at+Vector3(0,3.3,0)
 	light.omni_range = 14

@@ -4,7 +4,7 @@ extends Control
 var player: CharacterBody3D
 var _slots: Array[Button] = []
 const ITEM_IDS := ["screwdriver", "lockpick"]
-const NAMES := ["ОТВЁРТКА", "ОТМЫЧКА"]
+const LockTools = preload("res://lock_tools.gd")
 
 
 func _ready() -> void:
@@ -41,7 +41,7 @@ func _ready() -> void:
     for i in ITEM_IDS.size():
         var button := Button.new()
         button.custom_minimum_size = Vector2(147, 57)
-        button.add_theme_font_size_override("font_size", 17)
+        button.add_theme_font_size_override("font_size", 15)
         button.pressed.connect(_select_slot.bind(i))
         row.add_child(button)
         _slots.append(button)
@@ -57,8 +57,9 @@ func refresh() -> void:
     if _slots.size() != ITEM_IDS.size() or player == null:
         return
     for i in ITEM_IDS.size():
-        var acquired: bool = player.call("has_item", ITEM_IDS[i])
-        var equipped: bool = player.get("selected_item") == ITEM_IDS[i]
+        var item: String = player.get("lock_slots")[i]
+        var acquired: bool = player.call("has_item", item)
+        var equipped: bool = player.get("selected_item") == item
         _slots[i].disabled = not acquired
-        _slots[i].text = NAMES[i] if acquired else "—"
+        _slots[i].text = LockTools.label_for(item).to_upper() if acquired else "—"
         _slots[i].modulate = Color("#99ebc4") if equipped else Color.WHITE

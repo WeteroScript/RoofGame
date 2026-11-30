@@ -2,7 +2,10 @@ extends ColorRect
 
 signal finished(won: bool)
 
+const LockTools = preload("res://lock_tools.gd")
 var stage := 0
+var tool := ""
+var tuning := 0.0
 var elapsed := 0.0
 var progress := 0
 var pattern: Array[int] = []
@@ -22,7 +25,10 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 18)
 	center.add_child(column)
 	var heading := Label.new()
-	heading.text = "Отвёртка · точность" if stage == 0 else "Отмычка · память"
+	var entries := LockTools.COVER if stage == 0 else LockTools.LOCK
+	var entry: Array = entries.get(tool, entries.values()[0])
+	tuning = entry[1]
+	heading.text = entry[0] + (" · точность" if stage == 0 else " · память")
 	heading.add_theme_font_size_override("font_size", 28)
 	column.add_child(heading)
 	column.add_child(status)
@@ -52,7 +58,7 @@ func _button(parent: Control, caption: String) -> Button:
 func _process(delta: float) -> void:
 	if stage == 0:
 		elapsed += delta
-		gauge.value = pingpong(elapsed * 85.0, 100.0)
+		gauge.value = pingpong(elapsed * tuning, 100.0)
 	elif showing:
 		elapsed -= delta
 		if elapsed <= 0:
@@ -71,7 +77,7 @@ func _stop() -> void:
 func _show_pattern() -> void:
 	progress = 0
 	showing = true
-	elapsed = 2.2
+	elapsed = tuning
 	status.text = "Запомните:   %d   %d   %d" % [pattern[0]+1, pattern[1]+1, pattern[2]+1]
 	for button in keys.get_children():
 		button.disabled = true

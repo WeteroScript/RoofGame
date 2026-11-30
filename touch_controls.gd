@@ -46,12 +46,6 @@ func set_action_available(available: bool) -> void:
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
-        var zoom_button: Button = player.get("_zoom_button")
-        if zoom_button.visible and zoom_button.get_global_rect().has_point(event.position):
-            if event.pressed:
-                zoom_button.button_pressed = not zoom_button.button_pressed
-            get_viewport().set_input_as_handled()
-            return
         # Inventory occupies the upper-right; touch selection must not rotate the camera.
         if event.pressed and event.position.y < 116.0 and event.position.x > size.x - 342.0:
             var slot := 0 if event.position.x < size.x - 178.0 else 1

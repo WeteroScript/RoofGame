@@ -1,5 +1,7 @@
 extends AnimatableBody3D
 
+const LockTools = preload("res://lock_tools.gd")
+
 var opened := false
 var width := 1.5
 var rest_angle := 0.0
@@ -75,8 +77,7 @@ func _physics_process(delta: float) -> void:
 
 func interact(player: Node3D) -> void:
 	if roof and lock_stage < 2:
-		var required := "screwdriver" if lock_stage == 0 else "lockpick"
-		if player.get("selected_item") == required:
+		if LockTools.stage_for(player.get("selected_item")) == lock_stage:
 			player.call("play_lock", lock_stage, _unlock_stage)
 		return
 	opened = not opened
@@ -85,9 +86,9 @@ func interact(player: Node3D) -> void:
 func prompt(_player: Node3D) -> String:
 	if roof:
 		if lock_stage == 0:
-			return "Снять защиту замка отвёрткой"
+			return "Снять защиту замка · первый слот"
 		if lock_stage == 1:
-			return "Открыть замок отмычкой"
+			return "Открыть замок · второй слот"
 	return ("Закрыть " if opened else "Открыть ") + ("дверь кровли" if roof else "дверь подъезда")
 
 func _unlock_stage() -> void:
