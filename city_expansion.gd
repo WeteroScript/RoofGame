@@ -19,18 +19,17 @@ func build(target: Node3D) -> void:
 
 	district("НОВЫЕ ЖК", Vector3(10,0,-77), Vector2(102,34))
 	for x in [-25,12,46]:
-		tower(Vector3(x,0,-79), 7 + int(x == 12) * 2, false)
+		residential_block(Vector3(x,0,-79), 7 + int(x == 12) * 2)
 	for x in [-38,-7,26,54]:
 		world._tree(Vector3(x,0,-66),5.0)
 		world._bench(Vector3(x,0,-63),0.0)
 
 	district("НЕБОСКРЁБЫ", Vector3(103,0,-14), Vector2(65,53))
-	for spec in [Vector3(84,19,-27),Vector3(109,19,-27),Vector3(125,28,1),Vector3(87,14,1)]:
-		tower(Vector3(spec.x,0,spec.z), int(spec.y), true, 1 if spec.x == 84 else (-1 if spec.x == 109 else 0))
+	preload("res://skyline.gd").new().build(self)
 	bridge()
 	for x in [81,97,111,128]:
 		world._bench(Vector3(x,0,-8),0.0)
-		world._tree(Vector3(x,0,-4),4.8)
+		world._tree(Vector3(x,0,-12),4.8)
 	shop(Vector3(65,0,-39))
 	station()
 
@@ -41,27 +40,22 @@ func district(title: String, at: Vector3, size: Vector2) -> void:
 	world._box(at + Vector3.DOWN * 0.02,Vector3(size.x,0.073,size.y),"#b7b6a5")
 	add_sign(title, at + Vector3(0,2.8,size.y/2-2), 0.019)
 
-func tower(at: Vector3, levels: int, glass: bool, bridge_side := 0) -> void:
+func residential_block(at: Vector3, levels: int) -> void:
 	var height := levels * 3.05
-	var width := 16.0 if glass else 23.0
+	var width := 23.0
 	var depth := 15.0
-	var frame := "#304c60" if glass else "#c9c4af"
-	var glazing := "#427493" if glass else "#487574"
+	var frame := "#c9c4af"
+	var glazing := "#487574"
 	world._box(at + Vector3(0,height/2,0), Vector3(width,height,depth),frame,true)
 	for side in [-1,1]:
 		for level in levels:
 			var y := 1.65 + level * 3.05
-			var tone := "#688eaa" if level % 5 == 2 and glass else glazing
-			world._box(at + Vector3(0,y,side*7.52),Vector3(width-0.8,2.5,0.06),tone)
-			world._box(at + Vector3(side*(width/2+0.02),y,0),Vector3(0.06,2.5,depth-0.8),tone)
+			world._box(at + Vector3(0,y,side*7.52),Vector3(width-0.8,2.5,0.06),glazing)
+			world._box(at + Vector3(side*(width/2+0.02),y,0),Vector3(0.06,2.5,depth-0.8),glazing)
 		for bay in range(1,8):
 			world._box(at + Vector3((bay/8.0-0.5)*width,height/2,side*7.57),Vector3(0.09,height,0.045),frame)
 		world._box(at + Vector3(0,height+0.40,side*7.43),Vector3(width,0.8,0.14),frame,true)
-		if side == bridge_side:
-			for section in [-1,1]:
-				world._box(at + Vector3(side*(width/2-0.07),height+0.40,section*4.4),Vector3(0.14,0.8,6.2),frame,true)
-		else:
-			world._box(at + Vector3(side*(width/2-0.07),height+0.40,0),Vector3(0.14,0.8,depth),frame,true)
+		world._box(at + Vector3(side*(width/2-0.07),height+0.40,0),Vector3(0.14,0.8,depth),frame,true)
 	world._box(at + Vector3(0,height+1.15,-3.6),Vector3(5,2.3,3.8),frame,true)
 	for vent in [-4,3]:
 		world._box(at + Vector3(vent,height+0.36,0),Vector3(1.34,0.72,1.3),"#83908f",true)
@@ -73,10 +67,6 @@ func tower(at: Vector3, levels: int, glass: bool, bridge_side := 0) -> void:
 	for pad in [street,roof]:
 		world._box(pad+Vector3(0,0.012,-0.25),Vector3(2.4,0.025,1.8),"#bd9b58")
 	add_sign("ЛИФТ НА КРЫШУ", street + Vector3(0,2.32,-0.65),0.010)
-	if levels == 28:
-		for x in [-1.4,1.4]:
-			world._box(at+Vector3(x,height+0.024,-0.4),Vector3(0.45,0.045,3.6),"#e5bf5a")
-		world._box(at+Vector3(0,height+0.024,-0.4),Vector3(2.35,0.046,0.45),"#e5bf5a")
 
 func bridge() -> void:
 	var deck := Vector3(96.5,19*3.05,-27)
