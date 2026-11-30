@@ -47,27 +47,74 @@ func residential_block(at: Vector3, levels: int) -> void:
 	var depth := 15.0
 	var frame := "#c9c4af"
 	var glazing := "#487574"
-	world._box(at + Vector3(0,height/2,0), Vector3(width,height,depth),frame,true)
+	var lobby_height := 6.1
+	world._box(at + Vector3(0,(height+lobby_height)/2,0),
+		Vector3(width,height-lobby_height,depth),frame,true)
+	residential_lobby(at, width, depth, lobby_height)
 	for side in [-1,1]:
-		for level in levels:
+		for level in range(2,levels):
 			var y := 1.65 + level * 3.05
 			world._box(at + Vector3(0,y,side*7.52),Vector3(width-0.8,2.5,0.06),glazing)
 			world._box(at + Vector3(side*(width/2+0.02),y,0),Vector3(0.06,2.5,depth-0.8),glazing)
 		for bay in range(1,8):
-			world._box(at + Vector3((bay/8.0-0.5)*width,height/2,side*7.57),Vector3(0.09,height,0.045),frame)
+			world._box(at + Vector3((bay/8.0-0.5)*width,(height+lobby_height)/2,side*7.57),Vector3(0.09,height-lobby_height,0.045),frame)
 		world._box(at + Vector3(0,height+0.40,side*7.43),Vector3(width,0.8,0.14),frame,true)
 		world._box(at + Vector3(side*(width/2-0.07),height+0.40,0),Vector3(0.14,0.8,depth),frame,true)
 	world._box(at + Vector3(0,height+1.15,-3.6),Vector3(5,2.3,3.8),frame,true)
 	for vent in [-4,3]:
 		world._box(at + Vector3(vent,height+0.36,0),Vector3(1.34,0.72,1.3),"#83908f",true)
-	# Express access pads at street and roof level.
-	var street := at + Vector3(0,0,8.85)
+	# The existing lift interaction is now inside the entrance hall.
+	var lobby := at + Vector3(0,0,-3.65)
 	var roof := at + Vector3(0,height,3.95)
-	terminal(street + Vector3(0,1.14,-0.65), "Экспресс-лифт · на крышу", roof, "#216563")
-	terminal(roof + Vector3(0,1.14,-0.9), "Экспресс-лифт · на улицу", street, "#216563")
-	for pad in [street,roof]:
-		world._box(pad+Vector3(0,0.012,-0.25),Vector3(2.4,0.025,1.8),"#bd9b58")
-	add_sign("ЛИФТ НА КРЫШУ", street + Vector3(0,2.32,-0.65),0.010)
+	terminal(lobby + Vector3(0,1.14,-1.30), "Экспресс-лифт · на крышу", roof, "#216563")
+	terminal(roof + Vector3(0,1.14,-0.9), "Экспресс-лифт · в лобби", lobby, "#216563")
+	world._box(roof+Vector3(0,0.012,-0.25),Vector3(2.4,0.025,1.8),"#bd9b58")
+	add_sign("ЛИФТ", lobby + Vector3(0,2.48,-1.32),0.010)
+
+func residential_lobby(at: Vector3, width: float, depth: float, height: float) -> void:
+	var stone := "#82766b"
+	var wood := "#895e41"
+	var dark := "#383331"
+	var warm := "#ffdb9d"
+	var window := "#dbf4fa"
+	if not world._materials.has(window):
+		var glass := StandardMaterial3D.new()
+		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glass.albedo_color = Color(0.76,0.87,0.89,0.25)
+		world._materials[window] = glass
+	world._box(at+Vector3(0,-0.075,0),Vector3(width,0.16,depth),dark,true)
+	world._box(at+Vector3(0,height/2,-7.40),Vector3(width,height,0.2),stone,true)
+	for side in [-1,1]:
+		world._box(at+Vector3(side*(width/2-0.1),height/2,0),Vector3(0.2,height,depth),stone,true)
+		var pane_width := width/2-1.6
+		world._box(at+Vector3(side*(1.6+pane_width/2),height/2,7.44),
+			Vector3(pane_width,height,0.11),window,true)
+		for bay in range(5):
+			world._box(at+Vector3(side*(1.64+bay*2.39),height/2,7.50),Vector3(0.12,height,0.15),dark)
+		world._box(at+Vector3(side*4.85,1.43,-6.76),Vector3(5.5,2.86,0.16),wood)
+		for slat in range(18):
+			world._box(at+Vector3(side*(2.25+slat*0.30),1.43,-6.661),
+				Vector3(0.035,2.85,0.026),"#a17350")
+		world._box(at+Vector3(side*4.85,2.92,-6.64),Vector3(5.5,0.07,0.08),warm)
+		world._box(at+Vector3(side*7,4.2,0),Vector3(0.06,0.04,9.5),warm)
+	world._box(at+Vector3(0,4.41,7.44),Vector3(3.21,3.38,0.11),window,true)
+	world._box(at+Vector3(0,2.70,7.53),Vector3(3.26,0.10,0.15),dark)
+	world._box(at+Vector3(-4.3,0.57,-1.5),Vector3(3.5,1.14,0.86),dark,true)
+	world._box(at+Vector3(-4.3,0.13,-1.045),Vector3(3.4,0.075,0.048),warm)
+	for depth_offset in [-1.4,1.8]:
+		world._box(at+Vector3(5.7,0.31,depth_offset),Vector3(2.5,0.62,0.93),wood,true)
+		world._box(at+Vector3(5.7,0.68,depth_offset+0.38),Vector3(2.5,0.62,0.25),wood,true)
+	world._box(at+Vector3(5.7,0.21,0.25),Vector3(1.02,0.42,0.7),dark,true)
+	world._box(at+Vector3(0,1.16,-5.27),Vector3(2.29,2.33,0.21),stone)
+	for side in [-1,1]:
+		world._box(at+Vector3(side*0.49,1.11,-5.13),Vector3(0.97,2.22,0.08),dark)
+	var lamp := OmniLight3D.new()
+	lamp.position = at+Vector3(0,4.5,-1)
+	lamp.light_color = Color(warm)
+	lamp.light_energy = 1.15
+	lamp.omni_range = 14
+	world.add_child(lamp)
+
 
 func bridge() -> void:
 	var half_width := 8.0 * Skyline.BRIDGE_TOWER_SCALE
