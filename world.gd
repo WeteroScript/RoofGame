@@ -60,7 +60,7 @@ func _daylight() -> void:
 	env.ambient_light_color = Color("#d6e1e6")
 	env.ambient_light_energy = 0.55
 	env.fog_enabled = true
-	env.fog_density = 0.0024
+	env.fog_density = 0.00085
 	env.fog_light_color = Color("#abbaaf")
 	var horizon := WorldEnvironment.new()
 	horizon.environment = env
@@ -155,7 +155,7 @@ func _flush_geometry() -> void:
 
 
 func _terrain() -> void:
-	_box(Vector3(0, -0.28, 0), Vector3(400, 0.5, 400), "#85815f", true)
+	_box(Vector3(0, -0.28, 0), Vector3(430, 0.5, 430), "#85815f", true)
 	# Keep the asphalt below the cabin floor when the lift is at street level.
 	_box(Vector3(0, -0.04, -1), Vector3(111, 0.04, 101), "#848580")
 	# Worn light curbs enclose the lawns, with gaps between islands for footpaths.
@@ -172,8 +172,8 @@ func _terrain() -> void:
 		_box(Vector3(0, 0.017, z), Vector3(3.8, 0.022, 0.42), "#d5cdb2")
 	# Outer boundaries leave the whole expanded map connected.
 	for z in [-139, 47]:
-		_fence(Vector3(-55,0,z),Vector3(143,0,z))
-	for x in [-55,143]:
+		_fence(Vector3(-55,0,z),Vector3(202,0,z))
+	for x in [-55,202]:
 		_fence(Vector3(x,0,-139),Vector3(x,0,47))
 
 

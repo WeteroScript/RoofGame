@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Interaction = preload("res://district_interaction.gd")
+const Skyline = preload("res://skyline.gd")
 const Tools = preload("res://lock_tools.gd")
 
 var world: Node3D
@@ -10,7 +11,7 @@ func build(target: Node3D) -> void:
 	# Roads link the Soviet courtyard, the shop and both new districts.
 	road(Vector3(61,-0.009,-13), Vector3(12,0.048,110))
 	road(Vector3(22,0,-53), Vector3(111,0.05,10))
-	road(Vector3(82,-0.004,13), Vector3(55,0.05,10))
+	road(Vector3(126,-0.004,-12), Vector3(125,0.05,10))
 	for z in range(-65,40,5):
 		world._box(Vector3(61,0.035,z),Vector3(0.13,0.012,2.4),"#d0ccb4")
 	for x in [9,40,82]:
@@ -24,12 +25,12 @@ func build(target: Node3D) -> void:
 		world._tree(Vector3(x,0,-66),5.0)
 		world._bench(Vector3(x,0,-63),0.0)
 
-	district("НЕБОСКРЁБЫ", Vector3(103,0,-14), Vector2(65,53))
-	preload("res://skyline.gd").new().build(self)
+	district("НЕБОСКРЁБЫ", Vector3(132,0,-12), Vector2(121,110))
+	Skyline.new().build(self)
 	bridge()
-	for x in [81,97,111,128]:
-		world._bench(Vector3(x,0,-8),0.0)
-		world._tree(Vector3(x,0,-12),4.8)
+	for x in [81,115,143,184]:
+		world._bench(Vector3(x,0,-5),0.0)
+		world._tree(Vector3(x,0,-4),4.8)
 	shop(Vector3(65,0,-39))
 	station()
 
@@ -69,10 +70,15 @@ func residential_block(at: Vector3, levels: int) -> void:
 	add_sign("ЛИФТ НА КРЫШУ", street + Vector3(0,2.32,-0.65),0.010)
 
 func bridge() -> void:
-	var deck := Vector3(96.5,19*3.05,-27)
-	world._box(deck + Vector3.DOWN*0.16,Vector3(9.05,0.32,2.6),"#636e72",true)
+	var half_width := 8.0 * Skyline.BRIDGE_TOWER_SCALE
+	var left := Skyline.WEST_AT + Vector3(half_width,Skyline.WEST_ROOF,0)
+	var right := Skyline.SPIRAL_AT + Vector3(-half_width,Skyline.SPIRAL_ROOF,0)
+	var span := right - left
+	var basis := Basis(Vector3.BACK,atan2(span.y,span.x))
+	var deck := (left+right)*0.5
+	sloped_box(deck-basis.y*0.16,Vector3(span.length()+0.06,0.32,6.84),"#636e72",basis)
 	for side in [-1,1]:
-		world._box(deck + Vector3(0,0.56,side*1.24),Vector3(9.10,1.12,0.12),"#34576a",true)
+		sloped_box(deck+basis.y*0.56+Vector3(0,0,side*3.35),Vector3(span.length()+0.06,1.12,0.12),"#34576a",basis)
 
 
 func shop(at: Vector3) -> void:
@@ -141,17 +147,20 @@ func station() -> void:
 
 func platform_ramp(at: Vector3) -> void:
 	var basis := Basis(Vector3.RIGHT, atan2(0.27, 2.0))
-	var center := at - basis.y * 0.06
-	world._instance("box", "#a9a69a", center, Vector3(3.6,0.12,2.02), basis)
-	var ramp := StaticBody3D.new()
-	ramp.position = center
-	ramp.basis = basis
+	sloped_box(at-basis.y*0.06,Vector3(3.6,0.12,2.02),"#a9a69a",basis)
+
+func sloped_box(center: Vector3, dimensions: Vector3, tint: String, basis: Basis) -> void:
+	world._instance("box", tint, center, dimensions, basis)
+	var body := StaticBody3D.new()
+	body.position = center
+	body.basis = basis
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(3.6,0.12,2.02)
+	shape.size = dimensions
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
-	ramp.add_child(collision)
-	world.add_child(ramp)
+	body.add_child(collision)
+	world.add_child(body)
+
 
 func terminal(at: Vector3, caption: String, destination: Vector3, tint: String) -> StaticBody3D:
 	var button := Interaction.new()
