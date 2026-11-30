@@ -1,15 +1,56 @@
 extends StaticBody3D
 
 var lift: Node3D
-var floor_index: int
-var is_call_button: bool
+var floor_index := -1
+var button_type := "floor"  # floor, call, open, close
+var call_direction := 0
+var face: MeshInstance3D
+var _lit := false
+
+
+func set_face(mesh: MeshInstance3D) -> void:
+    face = mesh
+    # Each button gets its own material so indicator lights are independent.
+    face.material_override = face.material_override.duplicate() as Material
+
+
+func _process(_delta: float) -> void:
+    if face == null or lift == null:
+        return
+    var active := false
+    match button_type:
+        "floor", "call":
+            active = lift.call("has_request", floor_index)
+        "open":
+            active = lift.get("phase") == 1
+        "close":
+            active = lift.get("phase") == 3
+    if active == _lit:
+        return
+    _lit = active
+    var material := face.material_override as StandardMaterial3D
+    material.albedo_color = Color("#7dbb93") if _lit else Color("#4b615c")
+    material.emission_enabled = _lit
+    material.emission = Color("#2f7250")
 
 
 func prompt(_player: Node3D) -> String:
-	if is_call_button:
-		return "Вызвать лифт"
-	return "Ехать на %d-й этаж" % (floor_index + 1)
+    match button_type:
+        "call":
+            return "Вызвать лифт вверх" if call_direction > 0 else "Вызвать лифт вниз"
+        "open":
+            return "Открыть двери"
+        "close":
+            return "Закрыть двери"
+        _:
+            return "Этаж %d" % (floor_index + 1)
 
 
 func interact(_player: Node3D) -> void:
-	lift.request_floor(floor_index)
+    match button_type:
+        "open":
+            lift.call("open_doors")
+        "close":
+            lift.call("close_doors")
+        _:
+            lift.call("request_floor", floor_index)

@@ -9,11 +9,17 @@ const MOUSE_SENSITIVITY := 0.0021
 const REACH := 2.65
 const STEP_HEIGHT := 0.42
 const TouchControls = preload("res://touch_controls.gd")
+const InventoryHud = preload("res://inventory_hud.gd")
 
 var _camera := Camera3D.new()
 var _sight := RayCast3D.new()
 var _reticle := ColorRect.new()
 var _touch_controls
+var _inventory_hud: Control
+var _tool_view := Node3D.new()
+var _equip_progress := 1.0
+var _items: Dictionary = {}
+var selected_item := ""
 var _pitch := 0.0
 var _spawn: Transform3D
 var _stride := 0.0
@@ -53,6 +59,10 @@ func _ready() -> void:
 	_sight.target_position = Vector3.FORWARD * REACH
 	_sight.add_exception(self)
 	_camera.add_child(_sight)
+	_camera.add_child(_tool_view)
+	_tool_view.position = Vector3(0.42, -0.45, -0.76)
+	_tool_view.rotation_degrees = Vector3(-12, -16, -18)
+	_tool_view.visible = false
 	_build_hud()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if OS.has_feature("mobile") else Input.MOUSE_MODE_CAPTURED
 
@@ -85,6 +95,13 @@ func press_use() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if OS.has_feature("mobile"):
 		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_1:
+			select_slot(0)
+			return
+		if event.keycode == KEY_2:
+			select_slot(1)
+			return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_looking = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -186,6 +203,10 @@ func _update_interaction(captured: bool) -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	_inventory_hud = InventoryHud.new()
+	_inventory_hud.player = self
+	layer.add_child(_inventory_hud)
+	_inventory_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if OS.has_feature("mobile"):
 		_touch_controls = TouchControls.new()
 		_touch_controls.player = self
@@ -203,3 +224,63 @@ func _build_hud() -> void:
 	_reticle.offset_right = 3
 	_reticle.offset_bottom = 3
 	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func has_item(item_id: String) -> bool:
+	return _items.has(item_id)
+
+
+func acquire_item(item_id: String) -> void:
+	if item_id != "screwdriver" and item_id != "lockpick":
+		return
+	_items[item_id] = true
+	select_slot(0 if item_id == "screwdriver" else 1)
+
+
+func select_slot(index: int) -> void:
+	var item_id := "screwdriver" if index == 0 else ("lockpick" if index == 1 else "")
+	if item_id.is_empty() or not has_item(item_id):
+		return
+	selected_item = "" if selected_item == item_id else item_id
+	_rebuild_hand_item()
+	if is_instance_valid(_inventory_hud):
+		_inventory_hud.call("refresh")
+
+
+func _hand_box(size: Vector3, at: Vector3, tint: Color) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	mat.roughness = 0.43
+	mat.metallic = 0.5
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	piece.material_override = mat
+	piece.position = at
+	_tool_view.add_child(piece)
+
+
+func _rebuild_hand_item() -> void:
+	for piece in _tool_view.get_children():
+		piece.queue_free()
+	_tool_view.visible = not selected_item.is_empty()
+	_equip_progress = 0.0
+	if selected_item.is_empty():
+		return
+	# First-person hand remains attached to the camera during movement.
+	_hand_box(Vector3(0.17, 0.22, 0.16), Vector3(0, -0.35, 0.07), Color("#b48b69"))
+	if selected_item == "screwdriver":
+		_hand_box(Vector3(0.13, 0.29, 0.13), Vector3(0, -0.16, 0), Color("#d28a3e"))
+		_hand_box(Vector3(0.035, 0.42, 0.035), Vector3(0, 0.19, 0), Color("#c8d4d7"))
+		_hand_box(Vector3(0.053, 0.045, 0.053), Vector3(0, 0.41, 0), Color("#f0eee3"))
+	else:
+		_hand_box(Vector3(0.11, 0.24, 0.10), Vector3(0, -0.18, 0), Color("#536875"))
+		_hand_box(Vector3(0.024, 0.48, 0.024), Vector3(0, 0.17, 0), Color("#c4d2d3"))
+		_hand_box(Vector3(0.024, 0.025, 0.15), Vector3(0, 0.42, -0.065), Color("#c4d2d3"))
+
+
+func _process(delta: float) -> void:
+	if _tool_view.visible:
+		_equip_progress = minf(1.0, _equip_progress + delta * 4.0)
+		_tool_view.position.y = -0.45 - (1.0 - _equip_progress) * 0.46

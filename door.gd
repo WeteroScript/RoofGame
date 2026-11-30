@@ -4,6 +4,8 @@ var opened := false
 var width := 1.5
 var rest_angle := 0.0
 var roof := false
+var lock_stage := 0
+var _padlock: Node3D
 
 func _ready() -> void:
 	rest_angle = rotation.y
@@ -22,6 +24,8 @@ func _ready() -> void:
 	collider.shape = box
 	collider.position = Vector3(width / 2, 1.065, 0)
 	add_child(collider)
+	if roof:
+		_build_padlock()
 
 func _part(size: Vector3, center: Vector3, mat: Material) -> void:
 	var item := MeshInstance3D.new()
@@ -32,12 +36,51 @@ func _part(size: Vector3, center: Vector3, mat: Material) -> void:
 	item.material_override = mat
 	add_child(item)
 
+func _lock_part(size: Vector3, offset: Vector3, color: Color) -> void:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = 0.7
+	material.roughness = 0.36
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = material
+	part.position = offset
+	_padlock.add_child(part)
+
+
+func _build_padlock() -> void:
+	_padlock = Node3D.new()
+	_padlock.position = Vector3(width - 0.25, 1.14, 0.14)
+	add_child(_padlock)
+	_lock_part(Vector3(0.23, 0.24, 0.12), Vector3(0, -0.07, 0), Color("#b49e60"))
+	_lock_part(Vector3(0.045, 0.16, 0.08), Vector3(-0.066, 0.145, 0), Color("#cfd4ca"))
+	_lock_part(Vector3(0.045, 0.16, 0.08), Vector3(0.066, 0.145, 0), Color("#cfd4ca"))
+	_lock_part(Vector3(0.18, 0.045, 0.08), Vector3(0, 0.205, 0), Color("#cfd4ca"))
+
+
 func _physics_process(delta: float) -> void:
 	rotation.y = move_toward(rotation.y, rest_angle - (PI * 0.5 if opened else 0.0), delta * 2.3)
 
-func interact(_player) -> void:
+func interact(player: Node3D) -> void:
+	if roof and lock_stage < 2:
+		if lock_stage == 0 and player.has_method("has_item"):
+			if player.call("has_item", "screwdriver") and player.get("selected_item") == "screwdriver":
+				lock_stage = 1
+				_padlock.rotation.z = -0.18
+		elif lock_stage == 1 and player.has_method("has_item"):
+			if player.call("has_item", "lockpick") and player.get("selected_item") == "lockpick":
+				lock_stage = 2
+				_padlock.hide()
+		return
 	opened = not opened
 
-func prompt(_player) -> String:
-	var what := "выход на крышу" if roof else "дверь подъезда"
-	return ("Закрыть " if opened else "Открыть ") + what
+
+func prompt(_player: Node3D) -> String:
+	if roof:
+		if lock_stage == 0:
+			return "Снять защиту замка отвёрткой"
+		if lock_stage == 1:
+			return "Открыть замок отмычкой"
+	return ("Закрыть " if opened else "Открыть ") + ("дверь кровли" if roof else "дверь подъезда")
