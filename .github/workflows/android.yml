@@ -1,0 +1,68 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "build-tools;35.0.1" "platforms;android-35"
+
+      - name: Install Godot 4.7.2 and export templates
+        run: |
+          set -euo pipefail
+          VERSION=4.7.2-stable
+          BASE="https://github.com/godotengine/godot-builds/releases/download/${VERSION}"
+          curl -fL --retry 3 "${BASE}/Godot_v${VERSION}_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip
+          sudo install -m 755 "Godot_v${VERSION}_linux.x86_64" /usr/local/bin/godot
+          curl -fL --retry 3 "${BASE}/Godot_v${VERSION}_export_templates.tpz" -o templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/${VERSION}"
+          unzip -q templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/${VERSION}/"
+
+      - name: Configure Android signing and editor settings
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          godot --headless --editor --path . --quit
+          SETTINGS="$HOME/.config/godot/editor_settings-4.tres"
+          printf '\nexport/android/android_sdk_path = "%s"\n' "$ANDROID_HOME" >> "$SETTINGS"
+          printf 'export/android/java_sdk_path = "%s"\n' "$JAVA_HOME" >> "$SETTINGS"
+
+      - name: Export debug APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          set -euo pipefail
+          cp "$HOME/.android/debug.keystore" debug.keystore
+          mkdir -p build
+          godot --headless --path . --export-debug Android build/RoofGame-debug.apk
+          test -s build/RoofGame-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoofGame-Android-debug
+          path: build/RoofGame-debug.apk
+          if-no-files-found: error
