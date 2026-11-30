@@ -14,7 +14,8 @@ const PALETTE := {
 	"stone": "#9f9c8e", "tar": "#4b5051", "metal": "#586761",
 	"plaster": "#d5c9ad", "green": "#6e9281", "frame": "#ded1b2",
 	"glass": "#455e69", "sky": "#74929a", "lit": "#d8b887",
-	"steel": "#596469", "stripe": "#9b6951", "tile": "#b69b77"
+	"steel": "#596469", "stripe": "#9b6951", "tile": "#b69b77",
+	"landing": "#ffffff", "tread": "#aeb5b4", "edge": "#e6ce9d", "enamel": "#518376"
 }
 @export var floors := 9
 var batches := {}
@@ -63,8 +64,10 @@ func _flush() -> void:
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color(PALETTE[key])
 		material.roughness = 0.32 if key in ["glass", "sky"] else 0.91
-		if key in ["stone","panel","cream","plaster","stripe","tar"]:
+		if key in ["stone","panel","cream","plaster","stripe","tar","tread","enamel","landing"]:
 			material.albedo_texture = preload("res://textures/bitumen.jpg") if key == "tar" else preload("res://textures/concrete.jpg")
+			if key == "landing":
+				material.albedo_texture = preload("res://textures/landing-tile.jpg")
 			material.uv1_triplanar = true
 			material.uv1_world_triplanar = true
 			material.uv1_scale = Vector3.ONE * 0.6
@@ -119,8 +122,10 @@ func _profile(h: float) -> void:
 func _storey(i: int) -> void:
 	var y := STOREY * i
 	_box(Vector3(0,y-0.10,6.65),Vector3(9,0.2,2.7),"stone",true)
+	_box(Vector3(0,y+0.006,6.65),Vector3(9,0.012,2.7),"landing")
 	if i < floors - 1:
 		_box(Vector3(-2.36,y+RISE-0.10,0.75),Vector3(4.32,0.2,1.3),"stone",true)
+		_box(Vector3(-2.36,y+RISE+0.006,0.75),Vector3(4.32,0.012,1.3),"landing")
 		# Meet the outer walls so there are no open strips along the stairs.
 		_flight(-3.36,y,-1,2.32)
 		_flight(-1.20,y+RISE,1,2.0)
@@ -135,9 +140,15 @@ func _storey(i: int) -> void:
 			for n in 5:
 				var p := foot.lerp(end, n/4.0)
 				_box(p+Vector3.UP*0.45,Vector3(0.035,0.9,0.035),"metal")
+	# The painted dado follows the pitch of the west flight into the half landing.
+	var slope := Basis.IDENTITY
+	slope.z.y = -RISE/RUN
+	_box(Vector3(-4.48,y+RISE/2+0.60,(FRONT+BACK)/2),Vector3(0.04,1.2,RUN),"enamel",false,slope)
+	_box(Vector3(-4.48,y+RISE+0.60,0.75),Vector3(0.04,1.2,1.3),"enamel")
+	_box(Vector3(-2.36,y+RISE+0.60,0.13),Vector3(4.28,1.2,0.04),"enamel")
 	# Painted plaster and numbered apartment doors on the west lobby wall.
 	_box(Vector3(-4.48,y+1.35,6.55),Vector3(0.055,2.7,2.5),"plaster")
-	_box(Vector3(-4.44,y+0.62,6.55),Vector3(0.055,1.24,2.5),"green")
+	_box(Vector3(-4.44,y+0.62,6.55),Vector3(0.055,1.24,2.5),"enamel")
 	_box(Vector3(-4.4,y+1.05,6.56),Vector3(0.065,2.1,0.92),"stripe")
 	_sign(str(i + 1), Vector3(0.9,y+1.77,7.805),PI,0.012)
 	_box(Vector3(0.9,y+1.77,7.835),Vector3(0.58,0.52,0.06),"green")
@@ -149,7 +160,9 @@ func _flight(x: float, y: float, direction: int, stair_width: float) -> void:
 	for j in count:
 		var height := RISE*(j+1)/count
 		var z := first + direction * RUN * (j+0.5)/count
-		_box(Vector3(x,y+height/2,z),Vector3(stair_width,height,RUN/count),"stone")
+		_box(Vector3(x,y+height/2,z),Vector3(stair_width,height,RUN/count),"tread")
+		var nose := z - direction * (RUN/count-0.045)/2
+		_box(Vector3(x,y+height+0.003,nose),Vector3(stair_width,0.009,0.045),"edge")
 	# Solid risers close the voids; the invisible ramp keeps movement smooth.
 	var angle := -direction * atan2(RISE,RUN)
 	var basis := Basis(Vector3.RIGHT,angle)
