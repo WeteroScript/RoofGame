@@ -75,9 +75,8 @@ func _flush() -> void:
 		else:
 			if key in ["stone","panel","cream","plaster","stripe","tar","tread","enamel"]:
 				material.albedo_texture = preload("res://textures/bitumen.jpg") if key == "tar" else preload("res://textures/concrete.jpg")
-				material.uv1_triplanar = true
-				material.uv1_world_triplanar = true
-				material.uv1_scale = Vector3.ONE * 0.6
+				# BoxMesh packs its six faces into a 3 × 2 UV grid.
+				material.uv1_scale = Vector3(24, 16, 1) if key == "tar" else Vector3(6, 4, 1)
 			var box := BoxMesh.new()
 			box.size = Vector3.ONE
 			mesh = box

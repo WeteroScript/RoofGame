@@ -137,9 +137,7 @@ func _flush_geometry() -> void:
 			mat.roughness = 0.91
 			if paint in ["#848580","#50555a","#b7b6a5"]:
 				mat.albedo_texture = preload("res://textures/concrete.jpg") if paint == "#b7b6a5" else preload("res://textures/asphalt.jpg")
-				mat.uv1_triplanar = true
-				mat.uv1_world_triplanar = true
-				mat.uv1_scale = Vector3.ONE * 0.7
+				mat.uv1_scale = Vector3(6, 4, 1) if paint == "#b7b6a5" else Vector3(144, 64, 1)
 			_materials[paint] = mat
 		var transforms: Array = _geometry[key]
 		var batch := MultiMesh.new()
@@ -157,7 +155,8 @@ func _flush_geometry() -> void:
 
 func _terrain() -> void:
 	_box(Vector3(0, -0.28, 0), Vector3(400, 0.5, 400), "#85815f", true)
-	_box(Vector3(0, -0.02, -1), Vector3(111, 0.04, 101), "#848580")
+	# Keep the asphalt below the cabin floor when the lift is at street level.
+	_box(Vector3(0, -0.04, -1), Vector3(111, 0.04, 101), "#848580")
 	# Worn light curbs enclose the lawns, with gaps between islands for footpaths.
 	for side in [-1, 1]:
 		_lawn(Vector2(18 * side, -10), Vector2(12, 14))
