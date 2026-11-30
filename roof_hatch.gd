@@ -1,49 +1,98 @@
-extends AnimatableBody3D
+extends StaticBody3D
 
-# A steel service hatch across the last flight, before the locked roof door.
+# Origin is the centre of the clear opening at roof level.
 var opened := false
-var _rest_angle := 0.0
-const WIDTH := 2.0
-
+var _angle := 0.0
+var _lid := Lid.new()
+var _brace: MeshInstance3D
 
 func _ready() -> void:
-    _rest_angle = rotation.y
-    _part(Vector3(WIDTH, 2.14, 0.09), Vector3(WIDTH * 0.5, 1.07, 0), Color("#55655f"))
-    _part(Vector3(WIDTH - 0.16, 0.055, 0.13), Vector3(WIDTH * 0.5, 1.95, 0.05), Color("#8eaaa4"))
-    _part(Vector3(WIDTH - 0.16, 0.055, 0.13), Vector3(WIDTH * 0.5, 0.22, 0.05), Color("#8eaaa4"))
-    for offset in [0.29, 0.64, 0.99, 1.34, 1.69]:
-        _part(Vector3(0.028, 1.55, 0.055), Vector3(offset, 1.08, 0.067), Color("#718680"))
-    _part(Vector3(0.13, 0.34, 0.18), Vector3(1.75, 1.02, 0.13), Color("#b2b9ae"))
+	for side in [-1, 1]:
+		_part(self, Vector3(side * 0.69, 0.10, 0), Vector3(0.08, 0.25, 1.44), "#656d69")
+		_part(self, Vector3(0, 0.10, side * 0.69), Vector3(1.38, 0.25, 0.08), "#656d69")
+		_part(self, Vector3(side * 0.31, -1.42, -0.54), Vector3(0.045, 3.15, 0.055), "#967a51")
+	for i in 11:
+		_part(self, Vector3(0, -2.82 + i * 0.28, -0.54), Vector3(0.65, 0.035, 0.055), "#ac9b74")
+	# Keep the interaction surface within the visible rails.
+	_collision(self, Vector3(0,-1.42,-0.54), Vector3(0.68,3.15,0.10))
+	_lid.position = Vector3(0, 0.25, -0.73)
+	add_child(_lid)
+	for x in [-0.48, 0.48]:
+		_part(self, Vector3(x,0.23,-0.74), Vector3(0.20,0.10,0.13), "#89938f")
+	for side in [-1,1]:
+		_part(_lid, Vector3(side*0.68,-0.061,0.73), Vector3(0.045,0.015,1.36), "#333b37")
+		_part(_lid, Vector3(0,-0.061,0.73+side*0.66), Vector3(1.37,0.015,0.045), "#333b37")
+	_part(_lid, Vector3(0,0,0.73), Vector3(1.52,0.11,1.48), "#566962")
+	for x in [-0.48,0.48]:
+		_part(_lid, Vector3(x,-0.07,0.73), Vector3(0.045,0.06,1.33), "#88928b")
+	for y in [-0.11,0.11]:
+		_part(_lid, Vector3(0,y,1.22), Vector3(0.30,0.04,0.05), "#b0b4a2")
+		for x in [-0.13,0.13]:
+			_part(_lid, Vector3(x,y*0.68,1.22), Vector3(0.04,0.10,0.05), "#a5aa9a")
+	_collision(_lid, Vector3(0,0,0.73), Vector3(1.52,0.11,1.48))
+	_brace = _part(self, Vector3.ZERO, Vector3(0.035,0.035,1), "#b3b8a7")
 
-    var collision := CollisionShape3D.new()
-    var shape := BoxShape3D.new()
-    shape.size = Vector3(WIDTH, 2.14, 0.09)
-    collision.shape = shape
-    collision.position = Vector3(WIDTH * 0.5, 1.07, 0)
-    add_child(collision)
+func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: String) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(tint)
+	material.metallic = 0.45
+	material.roughness = 0.62
+	mesh.material = material
+	var item := MeshInstance3D.new()
+	item.mesh = mesh
+	item.position = at
+	parent.add_child(item)
+	return item
 
-
-func _part(dimensions: Vector3, offset: Vector3, color: Color) -> void:
-    var mesh := BoxMesh.new()
-    mesh.size = dimensions
-    var material := StandardMaterial3D.new()
-    material.albedo_color = color
-    material.roughness = 0.62
-    material.metallic = 0.45
-    var item := MeshInstance3D.new()
-    item.mesh = mesh
-    item.material_override = material
-    item.position = offset
-    add_child(item)
-
+func _collision(parent: Node3D, at: Vector3, dimensions: Vector3) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.position = at
+	parent.add_child(collision)
 
 func _physics_process(delta: float) -> void:
-    rotation.y = move_toward(rotation.y, _rest_angle - (PI * 0.5 if opened else 0.0), delta * 2.1)
+	_angle = move_toward(_angle, 1.65 if opened else 0.0, delta * 1.7)
+	_lid.rotation.x = -_angle
+	var foot := Vector3(0.59,0.08,-0.20)
+	var end := _lid.position + Basis(Vector3.RIGHT,-_angle) * Vector3(0.59,-0.08,0.96)
+	_brace.transform = Transform3D(Basis.looking_at((end-foot).normalized()).scaled_local(Vector3(1,1,end.distance_to(foot))), (foot+end)*0.5)
 
+func prompt(player: Node3D) -> String:
+	if not opened:
+		return "Поднять крышку люка"
+	if _angle < 1.64:
+		return ""
+	return "Спуститься по лестнице" if to_local(player.global_position).y > -0.5 else "Подняться на кровлю"
 
-func prompt(_player: Node3D) -> String:
-    return "Закрыть люк" if opened else "Открыть люк"
+func interact(player: Node3D) -> void:
+	if not opened:
+		opened = true
+		return
+	if _angle < 1.64:
+		return
+	var bottom := to_global(Vector3(0,-3,0.16))
+	var top := to_global(Vector3(0,0.34,0.16))
+	var ledge := to_global(Vector3(0,0.34,1.18))
+	var path: Array[Vector3]
+	if to_local(player.global_position).y > -0.5:
+		path = [ledge, top, bottom]
+	else:
+		path = [bottom, top, ledge]
+	player.call("climb", path)
 
+class Lid extends AnimatableBody3D:
+	func prompt(player: Node3D) -> String:
+		if not get_parent().opened:
+			return "Поднять крышку люка"
+		var pos: Vector3 = get_parent().to_local(player.global_position)
+		if absf(pos.x) < 0.9 and absf(pos.z) < 0.9 and pos.y >= -1.85:
+			return ""
+		return "Опустить крышку люка"
 
-func interact(_player: Node3D) -> void:
-    opened = not opened
+	func interact(player: Node3D) -> void:
+		if not prompt(player).is_empty():
+			get_parent().opened = not get_parent().opened

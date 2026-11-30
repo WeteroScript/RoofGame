@@ -3,7 +3,6 @@ extends StaticBody3D
 var lift: Node3D
 var floor_index := -1
 var button_type := "floor"  # floor, call, open, close
-var call_direction := 0
 var face: MeshInstance3D
 var _lit := false
 
@@ -29,15 +28,15 @@ func _process(_delta: float) -> void:
         return
     _lit = active
     var material := face.material_override as StandardMaterial3D
-    material.albedo_color = Color("#7dbb93") if _lit else Color("#4b615c")
+    material.albedo_color = Color("#ffd379") if _lit else Color("#d5d4bd")
     material.emission_enabled = _lit
-    material.emission = Color("#2f7250")
+    material.emission = Color("#b66c20")
 
 
 func prompt(_player: Node3D) -> String:
     match button_type:
         "call":
-            return "Вызвать лифт вверх" if call_direction > 0 else "Вызвать лифт вниз"
+            return "Вызвать лифт"
         "open":
             return "Открыть двери"
         "close":

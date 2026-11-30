@@ -135,6 +135,11 @@ func _flush_geometry() -> void:
 			var mat := StandardMaterial3D.new()
 			mat.albedo_color = Color(paint)
 			mat.roughness = 0.91
+			if paint in ["#848580","#50555a","#b7b6a5"]:
+				mat.albedo_texture = preload("res://textures/concrete.jpg") if paint == "#b7b6a5" else preload("res://textures/asphalt.jpg")
+				mat.uv1_triplanar = true
+				mat.uv1_world_triplanar = true
+				mat.uv1_scale = Vector3.ONE * 0.7
 			_materials[paint] = mat
 		var transforms: Array = _geometry[key]
 		var batch := MultiMesh.new()

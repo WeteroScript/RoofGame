@@ -3,6 +3,7 @@ extends Control
 # Two-thumb controls: joystick on the left, swipe-to-look on the right.
 var player: CharacterBody3D
 var action_available := false
+var running := false
 var movement := Vector2.ZERO
 
 var _move_finger := -1
@@ -68,7 +69,9 @@ func _input(event: InputEvent) -> void:
 
 func _touch_down(index: int, point: Vector2) -> void:
     var s := _scale()
-    if action_available and _action_finger == -1 and point.distance_to(_action_center()) < 57.0 * s:
+    if point.distance_to(_run_center()) < 43.0 * s:
+        running = not running
+    elif action_available and _action_finger == -1 and point.distance_to(_action_center()) < 57.0 * s:
         _action_finger = index
         player.call("press_use")
     elif _jump_finger == -1 and point.distance_to(_jump_center()) < 62.0 * s:
@@ -107,6 +110,10 @@ func _draw() -> void:
     draw_circle(thumb, 31.0 * s, Color(0.90, 0.95, 0.95, 0.48))
     draw_circle(thumb, 21.0 * s, Color(0.13, 0.29, 0.34, 0.40))
 
+    var run := _run_center()
+    draw_circle(run, 43 * s, Color("#42775f") if running else base)
+    draw_string(ThemeDB.fallback_font, run + Vector2(-40, 6) * s, "БЕГ", HORIZONTAL_ALIGNMENT_CENTER, 80 * s, int(18 * s), white)
+
     var jump := _jump_center()
     draw_circle(jump, 55.0 * s, Color(0.16, 0.27, 0.33, 0.78 if _jump_finger != -1 else 0.54))
     draw_arc(jump, 55.0 * s, 0.0, TAU, 40, Color(1, 1, 1, 0.40), 2.0 * s, true)
@@ -142,3 +149,16 @@ func _draw() -> void:
     draw_circle(size * 0.5, 3.0 * s, Color("#f5f4ed"))
     if action_available:
         draw_arc(size * 0.5, 12.0 * s, 0, TAU, 32, Color("#a5e5c7"), 2.0 * s, true)
+
+
+func _run_center() -> Vector2:
+    return _joystick_center() + Vector2(0, -145) * _scale()
+
+func reset_controls() -> void:
+    movement = Vector2.ZERO
+    _move_finger = -1
+    _look_finger = -1
+    _jump_finger = -1
+    _action_finger = -1
+    running = false
+    queue_redraw()

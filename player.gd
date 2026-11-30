@@ -18,7 +18,12 @@ var _touch_controls
 var _inventory_hud: Control
 var _tool_view := Node3D.new()
 var _equip_progress := 1.0
-var _items: Dictionary = {}
+var _items := {"screwdriver": true, "lockpick": true}
+var _lock_game: Control
+var _climbing := false
+var _fps := Label.new()
+var _hint := Label.new()
+var _fps_interval := 0.0
 var selected_item := ""
 var _pitch := 0.0
 var _spawn: Transform3D
@@ -93,7 +98,7 @@ func press_use() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if OS.has_feature("mobile"):
+	if _lock_game != null or _climbing or OS.has_feature("mobile"):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_1:
@@ -122,11 +127,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var captured := _looking
+	if _climbing:
+		return
+	var captured := _looking and _lock_game == null
 	var stick := Vector2.ZERO
 	if captured:
 		stick = _touch_controls.movement if _touch_controls != null else Input.get_vector("roof_left", "roof_right", "roof_forward", "roof_back")
-	var speed := RUN_SPEED if Input.is_action_pressed("roof_run") else WALK_SPEED
+	var speed := RUN_SPEED if Input.is_action_pressed("roof_run") or (_touch_controls != null and _touch_controls.running) else WALK_SPEED
 	var target := transform.basis * Vector3(stick.x, 0.0, stick.y) * speed
 	var planar := Vector2(velocity.x, velocity.z)
 	var acceleration := 11.0 if is_on_floor() else 2.0
@@ -186,10 +193,12 @@ func _try_step_up(horizontal_motion: Vector3) -> void:
 
 func _update_interaction(captured: bool) -> void:
 	_sight.force_raycast_update()
-	var hit := _sight.get_collider()
+	var hit := _sight.get_collider() as Node
+	_hint.text = ""
 	var usable := false
 	if captured and hit != null and hit.has_method("interact") and hit.has_method("prompt"):
-		usable = not str(hit.call("prompt", self)).is_empty()
+		_hint.text = str(hit.call("prompt", self))
+		usable = not _hint.text.is_empty()
 		if usable and _use_queued:
 			hit.call("interact", self)
 	_use_queued = false
@@ -205,6 +214,16 @@ func _build_hud() -> void:
 	add_child(layer)
 	_inventory_hud = InventoryHud.new()
 	_inventory_hud.player = self
+	layer.add_child(_fps)
+	_fps.position = Vector2(15, 12)
+	_fps.add_theme_constant_override("outline_size", 4)
+	layer.add_child(_hint)
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_hint.offset_left = -235
+	_hint.offset_right = 235
+	_hint.offset_top = 18
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.add_theme_constant_override("outline_size", 4)
 	layer.add_child(_inventory_hud)
 	_inventory_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if OS.has_feature("mobile"):
@@ -281,6 +300,49 @@ func _rebuild_hand_item() -> void:
 
 
 func _process(delta: float) -> void:
+	_fps_interval -= delta
+	if _fps_interval <= 0:
+		_fps.text = "%d FPS" % Engine.get_frames_per_second()
+		_fps_interval = 0.5
 	if _tool_view.visible:
 		_equip_progress = minf(1.0, _equip_progress + delta * 4.0)
 		_tool_view.position.y = -0.45 - (1.0 - _equip_progress) * 0.46
+
+func play_lock(stage: int, complete: Callable) -> void:
+	if _lock_game != null:
+		return
+	var game := preload("res://lock_game.gd").new()
+	game.stage = stage
+	_lock_game = game
+	_inventory_hud.hide()
+	if _touch_controls != null:
+		_touch_controls.reset_controls()
+		_touch_controls.set_process_input(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_inventory_hud.get_parent().add_child(game)
+	game.finished.connect(func(won: bool):
+		game.queue_free()
+		_lock_game = null
+		_inventory_hud.show()
+		if _touch_controls != null:
+			_touch_controls.set_process_input(true)
+		else:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if won:
+			complete.call()
+	, CONNECT_ONE_SHOT)
+
+func climb(points: Array[Vector3]) -> void:
+	if _climbing:
+		return
+	_climbing = true
+	velocity = Vector3.ZERO
+	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	var previous := global_position
+	for point in points:
+		tween.tween_property(self, "global_position", point, previous.distance_to(point) / 1.6)
+		previous = point
+	tween.tween_callback(func():
+		_jump_queued = false
+		_use_queued = false
+		_climbing = false)

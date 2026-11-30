@@ -63,6 +63,11 @@ func _flush() -> void:
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color(PALETTE[key])
 		material.roughness = 0.32 if key in ["glass", "sky"] else 0.91
+		if key in ["stone","panel","cream","plaster","stripe","tar"]:
+			material.albedo_texture = preload("res://textures/bitumen.jpg") if key == "tar" else preload("res://textures/concrete.jpg")
+			material.uv1_triplanar = true
+			material.uv1_world_triplanar = true
+			material.uv1_scale = Vector3.ONE * 0.6
 		var mesh := BoxMesh.new()
 		mesh.size = Vector3.ONE
 		mesh.material = material
@@ -114,21 +119,22 @@ func _profile(h: float) -> void:
 func _storey(i: int) -> void:
 	var y := STOREY * i
 	_box(Vector3(0,y-0.10,6.65),Vector3(9,0.2,2.7),"stone",true)
-	_box(Vector3(-2.36,y+RISE-0.10,0.75),Vector3(4.32,0.2,1.3),"stone",true)
-	# Meet the outer walls so there are no open strips along the stairs.
-	_flight(-3.36,y,-1,2.32)
-	_flight(-1.20,y+RISE,1,2.0)
-	# Split-level handrails follow both flights along the open central well.
-	for f in 2:
-		var x := -2.32 if f == 0 else -2.07
-		var start_z := FRONT if f == 0 else BACK
-		var end_z := BACK if f == 0 else FRONT
-		var foot := Vector3(x,y + RISE * f,start_z)
-		var end := Vector3(x,foot.y+RISE,end_z)
-		_beam(foot+Vector3.UP*0.9,end+Vector3.UP*0.9,0.055,"metal")
-		for n in 5:
-			var p := foot.lerp(end, n/4.0)
-			_box(p+Vector3.UP*0.45,Vector3(0.035,0.9,0.035),"metal")
+	if i < floors - 1:
+		_box(Vector3(-2.36,y+RISE-0.10,0.75),Vector3(4.32,0.2,1.3),"stone",true)
+		# Meet the outer walls so there are no open strips along the stairs.
+		_flight(-3.36,y,-1,2.32)
+		_flight(-1.20,y+RISE,1,2.0)
+		# Split-level handrails follow both flights along the open central well.
+		for f in 2:
+			var x := -2.32 if f == 0 else -2.07
+			var start_z := FRONT if f == 0 else BACK
+			var end_z := BACK if f == 0 else FRONT
+			var foot := Vector3(x,y + RISE * f,start_z)
+			var end := Vector3(x,foot.y+RISE,end_z)
+			_beam(foot+Vector3.UP*0.9,end+Vector3.UP*0.9,0.055,"metal")
+			for n in 5:
+				var p := foot.lerp(end, n/4.0)
+				_box(p+Vector3.UP*0.45,Vector3(0.035,0.9,0.035),"metal")
 	# Painted plaster and numbered apartment doors on the west lobby wall.
 	_box(Vector3(-4.48,y+1.35,6.55),Vector3(0.055,2.7,2.5),"plaster")
 	_box(Vector3(-4.44,y+0.62,6.55),Vector3(0.055,1.24,2.5),"green")
@@ -190,32 +196,29 @@ func _window(p: Vector3,side: int,end_wall: bool,seed_value: int) -> void:
 	_box(p-Vector3.UP*0.76,Vector3(1.78,0.09,0.27),"stone",false,basis)
 
 func _roof(h: float) -> void:
-	# Roof slabs surround the stair opening. The upper landing joins the exit.
-	_box(Vector3(0,h-0.12,-3.95),Vector3(width,0.24,8.1),"tar",true)
-	_box(Vector3((-width/2-4.25)/2,h-0.12,4.05),Vector3(width/2-4.25,0.24,7.9),"tar",true)
-	_box(Vector3((width/2-0.22)/2,h-0.12,4.05),Vector3(width/2+0.22,0.24,7.9),"tar",true)
-	_box(Vector3(-2.235,h-0.12,6.65),Vector3(4.03,0.24,2.7),"stone",true)
+	# Four slabs meet the raised curb, leaving the ladder opening clear.
+	var left := -4.0
+	var right := -2.6
+	for span in [Vector2(-width/2,left),Vector2(right,width/2)]:
+		_box(Vector3((span.x+span.y)/2,h-0.12,0),Vector3(span.y-span.x,0.24,16),"tar",true)
+	for span in [Vector2(-8,3.85),Vector2(5.25,8)]:
+		_box(Vector3(-3.3,h-0.12,(span.x+span.y)/2),Vector3(1.4,0.24,span.y-span.x),"tar",true)
 	for side in [-1,1]:
 		_box(Vector3(0,h+0.24,side*7.92),Vector3(width,0.48,0.16),"stone",true)
 		_box(Vector3(side*(width/2-0.08),h+0.24,0),Vector3(0.16,0.48,16),"stone",true)
-	# Rooftop stair bulkhead with opening in its east wall.
-	_box(Vector3(-4.27,h+1.25,3.92),Vector3(0.15,2.5,7.72),"plaster",true)
-	for z in [0.1,7.74]:
-		_box(Vector3(-2.24,h+1.25,z),Vector3(4.2,2.5,0.16),"plaster",true)
-	_box(Vector3(-0.16,h+1.25,2.78),Vector3(0.15,2.5,5.4),"plaster",true)
-	_box(Vector3(-0.16,h+1.25,7.38),Vector3(0.15,2.5,0.68),"plaster",true)
-	_box(Vector3(-0.16,h+2.33,6.26),Vector3(0.15,0.34,1.58),"plaster",true)
-	_box(Vector3(-2.22,h+2.6,3.93),Vector3(4.5,0.23,8.02),"tar",true)
-	# A steel service hatch blocks the last staircase until it is opened.
-	# Its western pier seals the alternative route around the hatch.
-	_box(Vector3(-3.36,h+1.25,5.56),Vector3(2.28,2.50,0.17),"plaster",true)
-	_box(Vector3(-1.20,h+2.32,5.56),Vector3(2.0,0.36,0.17),"plaster",true)
+	# Locked service room on the final residential landing.
+	var y := h - STOREY
+	_box(Vector3(-3.35,y-0.08,4.48),Vector3(2.3,0.16,1.64),"stone",true)
+	_box(Vector3(-3.35,y+1.5,3.70),Vector3(2.3,3,0.08),"plaster",true)
+	_box(Vector3(-2.22,y+1.5,4.80),Vector3(0.10,3,2.25),"plaster",true)
+	for x in [-4.3,-2.41]:
+		_box(Vector3(x,y+1.5,5.9),Vector3(0.39,3,0.10),"plaster",true)
+	_box(Vector3(-3.35,y+2.56,5.9),Vector3(1.52,0.88,0.10),"plaster",true)
+	_door(Vector3(-4.10,y,5.9),0,true)
+	_sign("ВЫХОД НА КРОВЛЮ",Vector3(-3.35,y+2.38,5.97),0,0.003)
 	var hatch := Hatch.new()
-	hatch.position = Vector3(-2.20,h,5.56)
+	hatch.position = Vector3(-3.30,h,4.55)
 	add_child(hatch)
-	# The real roof door is a separate, padlocked interaction beyond the hatch.
-	_door(Vector3(-0.16,h,7.02),PI/2,true)
-	_sign("КРОВЛЯ",Vector3(-0.25,h+2.31,6.26),-PI/2,0.005)
 	# Lift machinery and ventilation above the shaft, clear of the roof doorway.
 	_box(Vector3(3,h+0.91,3.9),Vector3(2.65,1.82,2.52),"plaster",true)
 	_box(Vector3(3,h+1.87,3.9),Vector3(2.90,0.15,2.77),"tar",true)

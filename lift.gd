@@ -70,14 +70,9 @@ func _build_landing(shaft: StaticBody3D, index: int) -> void:
     _landing_displays.append(_label(shaft, "01", Vector3(0, y + 2.40, 1.376), 0.0030))
     _label(shaft, str(index + 1), Vector3(-1.04, y + 1.80, 1.328), 0.0026)
 
-    # Realistic direction call panel: up at low floors, down at high floors.
-    _mesh(shaft, Vector3(1.02, y + 1.15, 1.340), Vector3(0.36, 0.73, 0.05), "263e39")
-    if index < floors - 1:
-        _button(shaft, Vector3(1.02, y + (1.15 if index == 0 else 1.31), 1.390),
-            Vector3(0.27, 0.24, 0.065), index, "call", "▲", 1)
-    if index > 0:
-        _button(shaft, Vector3(1.02, y + (1.15 if index == floors - 1 else 0.98), 1.390),
-            Vector3(0.27, 0.24, 0.065), index, "call", "▼", -1)
+    # Single-call landing station, typical of a residential passenger lift.
+    _mesh(shaft, Vector3(1.02, y + 1.15, 1.34), Vector3(0.17, 0.31, 0.035), "888b82")
+    _button(shaft, Vector3(1.02, y + 1.15, 1.38), Vector3(0.13,0.12,0.045), index, "call", "•")
 
 
 func _build_car() -> void:
@@ -104,31 +99,50 @@ func _build_car() -> void:
     _car_barrier = _collider(_car, Vector3(0, 1.08, 1.035), Vector3(DOOR_WIDTH, 2.16, 0.07))
 
     # Cabin console: numbered buttons, a position indicator and door controls.
-    _mesh(_car, Vector3(0, 1.20, -0.989), Vector3(1.58, 1.86, 0.055), "35443e")
-    _indicator = _label(_car, "01", Vector3(0, 2.005, -0.949), 0.0030)
+    var panel := Node3D.new()
+    panel.position = Vector3(1.045, 0, 0.42)
+    panel.rotation.y = -PI/2
+    _car.add_child(panel)
+    _mesh(panel, Vector3(0,1.35,0), Vector3(0.51,1.25,0.04), "96998f")
+    _mesh(panel, Vector3(0,1.83,0.026), Vector3(0.41,0.16,0.025), "202c28")
+    _indicator = _label(panel, "01", Vector3(0,1.83,0.046), 0.0017)
     for i in floors:
         var col := i % 4
         var row := floori(i / 4.0)
-        _button(_car, Vector3((col - 1.5) * 0.37, 0.85 + row * 0.27, -0.908),
-            Vector3(0.31, 0.22, 0.070), i, "floor", str(i + 1))
-    _button(_car, Vector3(-0.31, 0.49, -0.908), Vector3(0.45, 0.24, 0.070),
-        -1, "open", "◀▶")
-    _button(_car, Vector3(0.31, 0.49, -0.908), Vector3(0.45, 0.24, 0.070),
-        -1, "close", "▶◀")
+        _button(panel, Vector3((col - 1.5)*0.118,1.14+row*0.145,0.055),
+            Vector3(0.115,0.112,0.045), i, "floor", str(i+1))
+    _button(panel, Vector3(-0.09,0.92,0.055), Vector3(0.13,0.12,0.045), -1, "open", "◁▷")
+    _button(panel, Vector3(0.09,0.92,0.055), Vector3(0.13,0.12,0.045), -1, "close", "▷◁")
 
 
 func _button(parent: Node3D, at: Vector3, dimensions: Vector3, index: int,
-        kind: String, caption: String, direction: int = 0) -> void:
+        kind: String, caption: String) -> void:
     var button := LiftButton.new()
     button.lift = self
     button.floor_index = index
     button.button_type = kind
-    button.call_direction = direction
     button.position = at
     parent.add_child(button)
-    button.set_face(_mesh(button, Vector3.ZERO, dimensions, "4b615c"))
+    for rim in [true, false]:
+        var disc := CylinderMesh.new()
+        disc.top_radius = dimensions.y * (0.50 if rim else 0.40)
+        disc.bottom_radius = disc.top_radius
+        disc.height = dimensions.z * (0.82 if rim else 0.36)
+        disc.radial_segments = 24
+        var part := MeshInstance3D.new()
+        part.mesh = disc
+        part.rotation.x = PI/2
+        part.position.z = 0 if rim else dimensions.z * 0.34
+        var metal := StandardMaterial3D.new()
+        metal.albedo_color = Color("#d5d4bd") if rim else Color("#404944")
+        metal.metallic = 0.58
+        metal.roughness = 0.37
+        part.material_override = metal
+        button.add_child(part)
+        if rim:
+            button.set_face(part)
     _collider(button, Vector3.ZERO, dimensions)
-    _label(button, caption, Vector3(0, 0, dimensions.z * 0.5 + 0.013), 0.0028)
+    _label(button, caption, Vector3(0, 0, dimensions.z * 0.5 + 0.003), 0.00092)
 
 
 func request_floor(index: int) -> void:
@@ -143,7 +157,15 @@ func request_floor(index: int) -> void:
         phase = Phase.OPENING
         return
     if not _requests.has(index) and not (phase == Phase.TRAVELLING and _destination == index):
-        _requests.append(index)
+        # Collect a new stop along the current trip if the car can still brake.
+        var target_y := index * floor_height
+        var remaining := _destination * floor_height - _car_y
+        var ahead := target_y - _car_y
+        if phase == Phase.TRAVELLING and signf(ahead) == signf(remaining) and absf(ahead) < absf(remaining) and absf(ahead) > _speed * _speed / (2 * ACCELERATION) + 0.12:
+            _requests.push_front(_destination)
+            _destination = index
+        else:
+            _requests.append(index)
 
 
 func has_request(index: int) -> bool:

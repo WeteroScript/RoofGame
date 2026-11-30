@@ -61,18 +61,13 @@ func _build_padlock() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	rotation.y = move_toward(rotation.y, rest_angle - (PI * 0.5 if opened else 0.0), delta * 2.3)
+	rotation.y = move_toward(rotation.y, rest_angle + ((PI * 0.5 if roof else -PI * 0.5) if opened else 0.0), delta * 2.3)
 
 func interact(player: Node3D) -> void:
 	if roof and lock_stage < 2:
-		if lock_stage == 0 and player.has_method("has_item"):
-			if player.call("has_item", "screwdriver") and player.get("selected_item") == "screwdriver":
-				lock_stage = 1
-				_padlock.rotation.z = -0.18
-		elif lock_stage == 1 and player.has_method("has_item"):
-			if player.call("has_item", "lockpick") and player.get("selected_item") == "lockpick":
-				lock_stage = 2
-				_padlock.hide()
+		var required := "screwdriver" if lock_stage == 0 else "lockpick"
+		if player.get("selected_item") == required:
+			player.call("play_lock", lock_stage, _unlock_stage)
 		return
 	opened = not opened
 
@@ -84,3 +79,10 @@ func prompt(_player: Node3D) -> String:
 		if lock_stage == 1:
 			return "Открыть замок отмычкой"
 	return ("Закрыть " if opened else "Открыть ") + ("дверь кровли" if roof else "дверь подъезда")
+
+func _unlock_stage() -> void:
+	lock_stage += 1
+	if lock_stage == 1:
+		_padlock.rotation.z = -0.18
+	else:
+		_padlock.hide()
