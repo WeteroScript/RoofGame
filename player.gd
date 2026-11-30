@@ -7,12 +7,13 @@ const JUMP_HEIGHT := 0.43
 const EYE_HEIGHT := 1.64
 const MOUSE_SENSITIVITY := 0.0021
 const REACH := 2.65
+const STEP_HEIGHT := 0.42
+const TouchControls = preload("res://touch_controls.gd")
 
 var _camera := Camera3D.new()
 var _sight := RayCast3D.new()
 var _reticle := ColorRect.new()
-var _prompt := Label.new()
-var _help := Label.new()
+var _touch_controls
 var _pitch := 0.0
 var _spawn: Transform3D
 var _stride := 0.0
@@ -53,7 +54,7 @@ func _ready() -> void:
 	_sight.add_exception(self)
 	_camera.add_child(_sight)
 	_build_hud()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if OS.has_feature("mobile") else Input.MOUSE_MODE_CAPTURED
 
 
 func _bind(action: StringName, keys: Array) -> void:
@@ -66,7 +67,24 @@ func _bind(action: StringName, keys: Array) -> void:
 		InputMap.action_add_event(action, event)
 
 
+func rotate_view(screen_delta: Vector2) -> void:
+	var sensitivity := 0.0030 if OS.has_feature("mobile") else MOUSE_SENSITIVITY
+	rotate_y(-screen_delta.x * sensitivity)
+	_pitch = clampf(_pitch - screen_delta.y * sensitivity, -1.48, 1.48)
+	_camera.rotation.x = _pitch
+
+
+func press_jump() -> void:
+	_jump_queued = true
+
+
+func press_use() -> void:
+	_use_queued = true
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if OS.has_feature("mobile"):
+		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_looking = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -79,20 +97,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
 	if event is InputEventMouseMotion:
-		rotate_y(-event.relative.x * MOUSE_SENSITIVITY)
-		_pitch = clampf(_pitch - event.relative.y * MOUSE_SENSITIVITY, -1.48, 1.48)
-		_camera.rotation.x = _pitch
+		rotate_view(event.relative)
 	elif event.is_action_pressed("roof_jump"):
-		_jump_queued = true
+		press_jump()
 	elif event.is_action_pressed("roof_use"):
-		_use_queued = true
+		press_use()
 
 
 func _physics_process(delta: float) -> void:
 	var captured := _looking
 	var stick := Vector2.ZERO
 	if captured:
-		stick = Input.get_vector("roof_left", "roof_right", "roof_forward", "roof_back")
+		stick = _touch_controls.movement if _touch_controls != null else Input.get_vector("roof_left", "roof_right", "roof_forward", "roof_back")
 	var speed := RUN_SPEED if Input.is_action_pressed("roof_run") else WALK_SPEED
 	var target := transform.basis * Vector3(stick.x, 0.0, stick.y) * speed
 	var planar := Vector2(velocity.x, velocity.z)
@@ -107,7 +123,11 @@ func _physics_process(delta: float) -> void:
 	elif not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	_jump_queued = false
+	var grounded := is_on_floor()
+	var horizontal_motion := Vector3(velocity.x, 0, velocity.z) * delta
 	move_and_slide()
+	if grounded and is_on_wall() and horizontal_motion.length_squared() > 0.0001:
+		_try_step_up(horizontal_motion)
 
 	var walking := is_on_floor() and not stick.is_zero_approx()
 	var pace := Vector2(velocity.x, velocity.z).length()
@@ -123,62 +143,63 @@ func _physics_process(delta: float) -> void:
 	_update_interaction(captured)
 
 
+func _try_step_up(horizontal_motion: Vector3) -> void:
+	# Only climb surfaces a little above the feet; walls and chest-high objects stay solid.
+	var ahead := global_position + horizontal_motion.normalized() * 0.36
+	var query := PhysicsRayQueryParameters3D.create(
+		ahead + Vector3.UP * (STEP_HEIGHT + 0.15),
+		ahead - Vector3.UP * 0.10
+	)
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var surface: Vector3 = hit["position"]
+	var normal: Vector3 = hit["normal"]
+	var rise := surface.y - global_position.y
+	if rise < 0.07 or rise > STEP_HEIGHT or normal.dot(Vector3.UP) < cos(floor_max_angle):
+		return
+	var vertical := Vector3.UP * (rise + 0.03)
+	if test_move(global_transform, vertical):
+		return
+	if test_move(global_transform.translated(vertical), horizontal_motion):
+		return
+	global_position += vertical
+
+
 func _update_interaction(captured: bool) -> void:
 	_sight.force_raycast_update()
 	var hit := _sight.get_collider()
-	var hint := ""
+	var usable := false
 	if captured and hit != null and hit.has_method("interact") and hit.has_method("prompt"):
-		hint = str(hit.call("prompt", self))
-		if not hint.is_empty() and _use_queued:
+		usable = not str(hit.call("prompt", self)).is_empty()
+		if usable and _use_queued:
 			hit.call("interact", self)
 	_use_queued = false
-	_reticle.visible = captured
-	_reticle.color = Color("#ffe2a0") if not hint.is_empty() else Color("#fffdf0b8")
-	_prompt.visible = not hint.is_empty()
-	_prompt.text = "[E]   " + hint
-	_help.text = "WASD  Ходьба     Shift  Бег     Пробел  Прыжок     E  Действие     Esc  Курсор" if captured else "Щёлкни левой кнопкой мыши, чтобы продолжить"
+	if _touch_controls != null:
+		_touch_controls.set_action_available(usable)
+	else:
+		_reticle.visible = captured
+		_reticle.color = Color("#a5e5c7") if usable else Color("#fffdf0b8")
 
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	if OS.has_feature("mobile"):
+		_touch_controls = TouchControls.new()
+		_touch_controls.player = self
+		layer.add_child(_touch_controls)
+		_touch_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		return
 	var overlay := Control.new()
 	layer.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
 	overlay.add_child(_reticle)
 	_reticle.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_reticle.offset_left = -2
-	_reticle.offset_top = -2
-	_reticle.offset_right = 2
-	_reticle.offset_bottom = 2
+	_reticle.offset_left = -3
+	_reticle.offset_top = -3
+	_reticle.offset_right = 3
+	_reticle.offset_bottom = 3
 	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	overlay.add_child(_prompt)
-	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_prompt.offset_left = -225
-	_prompt.offset_right = 225
-	_prompt.offset_top = 18
-	_prompt.offset_bottom = 51
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_label(_prompt, 18)
-	_prompt.hide()
-
-	overlay.add_child(_help)
-	_help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_help.offset_left = 16
-	_help.offset_right = -16
-	_help.offset_top = -48
-	_help.offset_bottom = -10
-	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_style_label(_help, 14)
-
-
-func _style_label(label: Label, font_size: int) -> void:
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", Color("#f5f2df"))
-	label.add_theme_color_override("font_outline_color", Color("#171d20db"))
-	label.add_theme_constant_override("outline_size", 4)
