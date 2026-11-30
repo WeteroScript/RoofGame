@@ -26,6 +26,8 @@ var _hint := Label.new()
 var _fps_interval := 0.0
 var selected_item := ""
 var _pitch := 0.0
+var _gear_readout := Label.new()
+var _zoom_button := Button.new()
 var _spawn: Transform3D
 var _stride := 0.0
 var _bob := 0.0
@@ -138,7 +140,7 @@ func _physics_process(delta: float) -> void:
 	var speed := RUN_SPEED if running else WALK_SPEED
 	var target := transform.basis * Vector3(stick.x, 0.0, stick.y) * speed
 	var planar := Vector2(velocity.x, velocity.z)
-	var acceleration := 11.0 if is_on_floor() else 2.0
+	var acceleration := (15.0 if has_item("shoes") else 11.0) if is_on_floor() else 2.0
 	# Preserve take-off momentum when the player releases the keys mid-jump.
 	if is_on_floor() or not stick.is_zero_approx():
 		planar = planar.move_toward(Vector2(target.x, target.z), acceleration * delta)
@@ -195,6 +197,30 @@ func _try_step_up(horizontal_motion: Vector3) -> void:
 
 func _update_interaction(captured: bool) -> void:
 	_sight.force_raycast_update()
+	var readings: PackedStringArray = []
+	if has_item("compass"):
+		readings.append("Курс %03d°" % posmod(roundi(-rotation_degrees.y),360))
+	if has_item("altimeter"):
+		readings.append("Высота %.1f м" % maxf(global_position.y,0))
+	if has_item("map"):
+		var district := "Советский квартал"
+		if global_position.z < -98:
+			district = "Ж/д станция"
+		elif global_position.z < -58:
+			district = "Новые ЖК"
+		elif global_position.x > 72:
+			district = "Небоскрёбы"
+		elif global_position.x > 54:
+			district = "Магазин инструментов"
+		readings.append(district)
+	if has_item("rangefinder"):
+		var origin := _camera.global_position
+		var query := PhysicsRayQueryParameters3D.create(origin, origin - _camera.global_basis.z * 100.0)
+		query.exclude = [get_rid()]
+		var measured := get_world_3d().direct_space_state.intersect_ray(query)
+		if not measured.is_empty():
+			readings.append("До цели %.1f м" % origin.distance_to(measured["position"]))
+	_gear_readout.text = "\n".join(readings)
 	var hit := _sight.get_collider() as Node
 	_hint.text = ""
 	var usable := false
@@ -219,6 +245,9 @@ func _build_hud() -> void:
 	layer.add_child(_fps)
 	_fps.position = Vector2(15, 12)
 	_fps.add_theme_constant_override("outline_size", 4)
+	layer.add_child(_gear_readout)
+	_gear_readout.position = Vector2(15, 42)
+	_gear_readout.add_theme_constant_override("outline_size", 4)
 	layer.add_child(_hint)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_hint.offset_left = -235
@@ -233,7 +262,9 @@ func _build_hud() -> void:
 		_touch_controls.player = self
 		layer.add_child(_touch_controls)
 		_touch_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_build_zoom_button(layer)
 		return
+	_build_zoom_button(layer)
 	var overlay := Control.new()
 	layer.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -252,10 +283,37 @@ func has_item(item_id: String) -> bool:
 
 
 func acquire_item(item_id: String) -> void:
-	if item_id != "screwdriver" and item_id != "lockpick":
+	if item_id in ["screwdriver", "lockpick"]:
+		_items[item_id] = true
+		var slot := 0 if item_id == "screwdriver" else 1
+		if selected_item != item_id:
+			select_slot(slot)
+		return
+	if has_item(item_id):
 		return
 	_items[item_id] = true
-	select_slot(0 if item_id == "screwdriver" else 1)
+	if item_id == "light":
+		var lamp := SpotLight3D.new()
+		lamp.spot_range = 18
+		lamp.spot_angle = 33
+		lamp.light_energy = 1.4
+		_camera.add_child(lamp)
+	elif item_id == "binoculars":
+		_zoom_button.show()
+
+
+func _build_zoom_button(layer: CanvasLayer) -> void:
+	layer.add_child(_zoom_button)
+	_zoom_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_zoom_button.offset_left = 204
+	_zoom_button.offset_right = 334
+	_zoom_button.offset_top = 18
+	_zoom_button.offset_bottom = 61
+	_zoom_button.text = "БИНОКЛЬ"
+	_zoom_button.focus_mode = Control.FOCUS_NONE
+	_zoom_button.toggle_mode = true
+	_zoom_button.toggled.connect(func(enabled: bool): _camera.fov = 34.0 if enabled else 76.0)
+	_zoom_button.hide()
 
 
 func select_slot(index: int) -> void:
@@ -317,6 +375,7 @@ func play_lock(stage: int, complete: Callable) -> void:
 	game.stage = stage
 	_lock_game = game
 	_inventory_hud.hide()
+	_zoom_button.hide()
 	if _touch_controls != null:
 		_touch_controls.reset_controls()
 		_touch_controls.set_process_input(false)
@@ -326,6 +385,7 @@ func play_lock(stage: int, complete: Callable) -> void:
 		game.queue_free()
 		_lock_game = null
 		_inventory_hud.show()
+		_zoom_button.visible = has_item("binoculars")
 		if _touch_controls != null:
 			_touch_controls.set_process_input(true)
 		else:
@@ -342,7 +402,7 @@ func climb(points: Array[Vector3]) -> void:
 	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	var previous := global_position
 	for point in points:
-		tween.tween_property(self, "global_position", point, previous.distance_to(point) / 1.6)
+		tween.tween_property(self, "global_position", point, previous.distance_to(point) / (2.1 if has_item("gloves") else 1.6))
 		previous = point
 	tween.tween_callback(func():
 		_jump_queued = false

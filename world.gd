@@ -24,6 +24,7 @@ func _ready() -> void:
 	_street_furniture()
 	_plantings()
 	_surroundings()
+	preload("res://city_expansion.gd").new().build(self)
 	_flush_geometry()
 	_add_house(9, Vector3(-36, 0, 0), PI / 2)
 	_add_house(12, Vector3(0, 0, -30), 0)
@@ -169,11 +170,11 @@ func _terrain() -> void:
 		_box(Vector3(x, 0.015, 41), Vector3(3.4, 0.018, 0.1), "#d0ccb4")
 	for z in range(38, 45, 1):
 		_box(Vector3(0, 0.017, z), Vector3(3.8, 0.022, 0.42), "#d5cdb2")
-	# Outer fence marks the playable quarter from all elevations.
-	for z in [-48, 47]:
-		_fence(Vector3(-54, 0, z), Vector3(54, 0, z))
-	for x in [-54, 54]:
-		_fence(Vector3(x, 0, -48), Vector3(x, 0, 47))
+	# Outer boundaries leave the whole expanded map connected.
+	for z in [-139, 47]:
+		_fence(Vector3(-55,0,z),Vector3(143,0,z))
+	for x in [-55,143]:
+		_fence(Vector3(x,0,-139),Vector3(x,0,47))
 
 
 func _lawn(center: Vector2, size: Vector2) -> void:
@@ -303,17 +304,11 @@ func _tree(at: Vector3, height: float) -> void:
 
 
 func _surroundings() -> void:
-	# Interrupted skyline beyond the fence gives the roofs a sense of height.
+	# Distant scenery stays outside the playable city boundary.
 	for x in [-96, -60, -20, 23, 68, 106]:
-		_background_block(Vector3(x, 0, -87 - _rng.randf_range(0, 18)), _rng.randi_range(4, 10))
-		_background_block(Vector3(x + 4, 0, 91 + _rng.randf_range(0, 20)), _rng.randi_range(4, 8))
-	for x in [-95, 96]:
-		for z in [-49, -10, 36]:
-			_background_block(Vector3(x, 0, z), _rng.randi_range(4, 8))
-	for i in 49:
-		var x := _rng.randf_range(-88, 88)
-		var z := _rng.randf_range(51, 75) * (-1 if i % 2 else 1)
-		_tree(Vector3(x, 0, z), _rng.randf_range(6.0, 9.0))
+		_background_block(Vector3(x,0,91+_rng.randf_range(0,20)),_rng.randi_range(4,8))
+	for z in [-115,-75,-35,7,36]:
+		_background_block(Vector3(-82,0,z),_rng.randi_range(4,8))
 
 
 func _background_block(at: Vector3, levels: int) -> void:
