@@ -15,7 +15,7 @@ const PALETTE := {
 	"plaster": "#d5c9ad", "green": "#6e9281", "frame": "#ded1b2",
 	"glass": "#455e69", "sky": "#74929a", "lit": "#d8b887",
 	"steel": "#596469", "stripe": "#9b6951", "tile": "#b69b77",
-	"landing": "#ffffff", "tread": "#aeb5b4", "edge": "#e6ce9d", "enamel": "#518376"
+	"landing": "#fff2df", "tread": "#8798a0", "edge": "#ffe0a2", "enamel": "#3e7864"
 }
 @export var floors := 9
 var batches := {}
@@ -64,15 +64,26 @@ func _flush() -> void:
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color(PALETTE[key])
 		material.roughness = 0.32 if key in ["glass", "sky"] else 0.91
-		if key in ["stone","panel","cream","plaster","stripe","tar","tread","enamel","landing"]:
-			material.albedo_texture = preload("res://textures/bitumen.jpg") if key == "tar" else preload("res://textures/concrete.jpg")
-			if key == "landing":
-				material.albedo_texture = preload("res://textures/landing-tile.jpg")
-			material.uv1_triplanar = true
-			material.uv1_world_triplanar = true
-			material.uv1_scale = Vector3.ONE * 0.6
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3.ONE
+		var mesh: PrimitiveMesh
+		if key == "landing":
+			# Use the mesh's UVs so the tile joints need no world-space projection.
+			material.albedo_texture = preload("res://textures/landing-tile.jpg")
+			material.uv1_scale = Vector3(4, 1, 1)
+			var floor_surface := PlaneMesh.new()
+			floor_surface.size = Vector2.ONE
+			mesh = floor_surface
+		else:
+			if key in ["stone","panel","cream","plaster","stripe","tar","tread","enamel"]:
+				material.albedo_texture = preload("res://textures/bitumen.jpg") if key == "tar" else preload("res://textures/concrete.jpg")
+				material.uv1_triplanar = true
+				material.uv1_world_triplanar = true
+				material.uv1_scale = Vector3.ONE * 0.6
+			var box := BoxMesh.new()
+			box.size = Vector3.ONE
+			mesh = box
+		if key == "edge":
+			material.emission_enabled = true
+			material.emission = Color("#594324")
 		mesh.material = material
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -122,10 +133,10 @@ func _profile(h: float) -> void:
 func _storey(i: int) -> void:
 	var y := STOREY * i
 	_box(Vector3(0,y-0.10,6.65),Vector3(9,0.2,2.7),"stone",true)
-	_box(Vector3(0,y+0.006,6.65),Vector3(9,0.012,2.7),"landing")
+	_box(Vector3(0,y+0.018,6.65),Vector3(9,1,2.7),"landing")
 	if i < floors - 1:
 		_box(Vector3(-2.36,y+RISE-0.10,0.75),Vector3(4.32,0.2,1.3),"stone",true)
-		_box(Vector3(-2.36,y+RISE+0.006,0.75),Vector3(4.32,0.012,1.3),"landing")
+		_box(Vector3(-2.36,y+RISE+0.018,0.75),Vector3(4.32,1,1.3),"landing")
 		# Meet the outer walls so there are no open strips along the stairs.
 		_flight(-3.36,y,-1,2.32)
 		_flight(-1.20,y+RISE,1,2.0)
@@ -162,7 +173,7 @@ func _flight(x: float, y: float, direction: int, stair_width: float) -> void:
 		var z := first + direction * RUN * (j+0.5)/count
 		_box(Vector3(x,y+height/2,z),Vector3(stair_width,height,RUN/count),"tread")
 		var nose := z - direction * (RUN/count-0.045)/2
-		_box(Vector3(x,y+height+0.003,nose),Vector3(stair_width,0.009,0.045),"edge")
+		_box(Vector3(x,y+height+0.012,nose),Vector3(stair_width,0.022,0.065),"edge")
 	# Solid risers close the voids; the invisible ramp keeps movement smooth.
 	var angle := -direction * atan2(RISE,RUN)
 	var basis := Basis(Vector3.RIGHT,angle)
