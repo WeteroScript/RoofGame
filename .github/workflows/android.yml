@@ -39,7 +39,7 @@ jobs:
           curl -fL --retry 3 "${BASE}/Godot_v${VERSION}_export_templates.tpz" -o templates.tpz
           mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
           unzip -q templates.tpz -d /tmp/godot-templates
-          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/${VERSION}/"
+          cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
 
       - name: Configure Android signing and editor settings
         run: |
