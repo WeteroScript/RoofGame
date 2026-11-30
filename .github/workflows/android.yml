@@ -57,7 +57,16 @@ jobs:
       - name: Smoke test game startup
         run: |
           set -euo pipefail
-          timeout 120s godot --headless --path . --quit-after 30 > startup.log 2>&1 || {
+          timeout 120s godot --headless --path . --quit-after 10 > menu.log 2>&1 || {
+            cat menu.log
+            exit 1
+          }
+          cat menu.log
+          if grep -E "SCRIPT ERROR:|ERROR:" menu.log; then
+            echo "Godot reported menu errors"
+            exit 1
+          fi
+          timeout 120s godot --headless --path . --quit-after 30 res://world.tscn > startup.log 2>&1 || {
             cat startup.log
             exit 1
           }
