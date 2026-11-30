@@ -74,19 +74,21 @@ func _flush() -> void:
 
 func _shell(h: float) -> void:
 	var half := width * 0.5
+	# Keep wall caps inside the roof slabs instead of drawing two coincident top faces.
+	var wall_height := h - 0.20
 	var wall := "cream" if floors == 9 else ("panel" if floors == 12 else "stone")
 	# Solid apartment wings leave the circulation core open.
 	for side in [-1, 1]:
 		var wing_width := half - 4.5
-		_box(Vector3(side * (4.5 + wing_width / 2), h / 2, 0), Vector3(wing_width, h, 16), wall, true)
-	_box(Vector3(0,h / 2,-3.95), Vector3(9,h,8.1), wall,true)
+		_box(Vector3(side * (4.5 + wing_width / 2), wall_height / 2, 0), Vector3(wing_width, wall_height, 16), wall, true)
+	_box(Vector3(0,wall_height / 2,-3.95), Vector3(9,wall_height,8.1), wall,true)
 	# Utility riser between the staircase and the lift closes the landing edge.
-	_box(Vector3(0.73,h/2,2.68),Vector3(1.90,h,5.24),"plaster",true)
+	_box(Vector3(0.73,wall_height/2,2.68),Vector3(1.90,wall_height,5.24),"plaster",true)
 	# Front skin, with a real doorway through the ground-floor wall.
 	for side in [-1, 1]:
 		_box(Vector3(side * 2.635,1.5,7.92),Vector3(3.73,3,0.16), wall,true)
 	_box(Vector3(0,2.58,7.92),Vector3(1.54,0.84,0.16),wall,true)
-	_box(Vector3(0,(h+3)/2,7.92),Vector3(9,h-3,0.16),wall,true)
+	_box(Vector3(0,(wall_height+3)/2,7.92),Vector3(9,wall_height-3,0.16),wall,true)
 	_box(Vector3(0,2.55,8.74), Vector3(3.5,0.18,1.5),"stone",true)
 	_sign("ПОДЪЕЗД  1",Vector3(0,2.34,8.025),0,0.0045)
 	_box(Vector3(-1.22,1.5,8.04),Vector3(0.37,0.42,0.07),"green")
@@ -107,9 +109,10 @@ func _profile(h: float) -> void:
 func _storey(i: int) -> void:
 	var y := STOREY * i
 	_box(Vector3(0,y-0.10,6.65),Vector3(9,0.2,2.7),"stone",true)
-	_box(Vector3(-2.2,y+RISE-0.10,0.75),Vector3(4,0.2,1.3),"stone",true)
-	_flight(-3.15,y,-1)
-	_flight(-1.25,y+RISE,1)
+	_box(Vector3(-2.36,y+RISE-0.10,0.75),Vector3(4.32,0.2,1.3),"stone",true)
+	# Meet the outer walls so there are no open strips along the stairs.
+	_flight(-3.36,y,-1,2.32)
+	_flight(-1.20,y+RISE,1,2.0)
 	# Split-level handrails follow both flights along the open central well.
 	for f in 2:
 		var x := -2.32 if f == 0 else -2.07
@@ -129,18 +132,18 @@ func _storey(i: int) -> void:
 	_box(Vector3(0.9,y+1.77,7.835),Vector3(0.58,0.52,0.06),"green")
 	_box(Vector3(-2.3,y+2.52,7.81),Vector3(0.62,0.14,0.12),"lit")
 
-func _flight(x: float, y: float, direction: int) -> void:
+func _flight(x: float, y: float, direction: int, stair_width: float) -> void:
 	var first := FRONT if direction == -1 else BACK
 	var count := 10
 	for j in count:
 		var height := RISE*(j+1)/count
 		var z := first + direction * RUN * (j+0.5)/count
-		_box(Vector3(x,y+height-0.085,z),Vector3(1.86,0.17,RUN/count+0.007),"stone")
-	# Upper face joins both landing elevations flush. Treads are visual.
+		_box(Vector3(x,y+height/2,z),Vector3(stair_width,height,RUN/count),"stone")
+	# Solid risers close the voids; the invisible ramp keeps movement smooth.
 	var angle := -direction * atan2(RISE,RUN)
 	var basis := Basis(Vector3.RIGHT,angle)
 	var center := Vector3(x,y+RISE/2,(FRONT+BACK)/2)-basis.y*0.10
-	_collider(Transform3D(basis,center), Vector3(1.86,0.2,sqrt(RISE*RISE+RUN*RUN)))
+	_collider(Transform3D(basis,center), Vector3(stair_width,0.2,sqrt(RISE*RISE+RUN*RUN)))
 
 func _beam(a: Vector3,b: Vector3,thickness: float,color: String) -> void:
 	var basis := Basis.looking_at((b-a).normalized(),Vector3.UP)
