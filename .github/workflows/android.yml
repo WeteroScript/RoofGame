@@ -37,7 +37,7 @@ jobs:
           unzip -q godot.zip
           sudo install -m 755 "Godot_v${VERSION}_linux.x86_64" /usr/local/bin/godot
           curl -fL --retry 3 "${BASE}/Godot_v${VERSION}_export_templates.tpz" -o templates.tpz
-          mkdir -p "$HOME/.local/share/godot/export_templates/${VERSION}"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.7.2.stable"
           unzip -q templates.tpz -d /tmp/godot-templates
           cp /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/${VERSION}/"
 
