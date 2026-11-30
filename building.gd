@@ -206,16 +206,22 @@ func _roof(h: float) -> void:
 	for side in [-1,1]:
 		_box(Vector3(0,h+0.24,side*7.92),Vector3(width,0.48,0.16),"stone",true)
 		_box(Vector3(side*(width/2-0.08),h+0.24,0),Vector3(0.16,0.48,16),"stone",true)
-	# Locked service room on the final residential landing.
+	# Ladder recess on the final residential landing.
 	var y := h - STOREY
 	_box(Vector3(-3.35,y-0.08,4.48),Vector3(2.3,0.16,1.64),"stone",true)
 	_box(Vector3(-3.35,y+1.5,3.70),Vector3(2.3,3,0.08),"plaster",true)
 	_box(Vector3(-2.22,y+1.5,4.80),Vector3(0.10,3,2.25),"plaster",true)
-	for x in [-4.3,-2.41]:
-		_box(Vector3(x,y+1.5,5.9),Vector3(0.39,3,0.10),"plaster",true)
-	_box(Vector3(-3.35,y+2.56,5.9),Vector3(1.52,0.88,0.10),"plaster",true)
-	_door(Vector3(-4.10,y,5.9),0,true)
-	_sign("ВЫХОД НА КРОВЛЮ",Vector3(-3.35,y+2.38,5.97),0,0.003)
+	_sign("НА КРОВЛЮ ↑",Vector3(-3.35,y+2.10,3.75),0,0.003)
+	# Rooftop access room encloses both the open cover and the dismount.
+	for z in [3.0,7.0]:
+		_box(Vector3(-3.0,h+1.30,z),Vector3(3.75,2.60,0.14),"plaster",true)
+	_box(Vector3(-4.8,h+1.30,5),Vector3(0.15,2.60,4),"plaster",true)
+	for span in [Vector2(3.0,5.05),Vector2(6.55,7.0)]:
+		_box(Vector3(-1.2,h+1.30,(span.x+span.y)/2),Vector3(0.15,2.60,span.y-span.x),"plaster",true)
+	_box(Vector3(-1.2,h+2.37,5.80),Vector3(0.15,0.46,1.50),"plaster",true)
+	_box(Vector3(-3.0,h+2.70,5.0),Vector3(4.0,0.20,4.35),"tar",true)
+	_door(Vector3(-1.2,h,5.05),-PI/2,true)
+	_sign("ВЫХОД НА КРОВЛЮ",Vector3(-1.29,h+2.37,5.80),-PI/2,0.003)
 	var hatch := Hatch.new()
 	hatch.position = Vector3(-3.30,h,4.55)
 	add_child(hatch)

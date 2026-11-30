@@ -66,7 +66,7 @@ func prompt(player: Node3D) -> String:
 		return "Поднять крышку люка"
 	if _angle < 1.64:
 		return ""
-	return "Спуститься по лестнице" if to_local(player.global_position).y > -0.5 else "Подняться на кровлю"
+	return "Спуститься по лестнице" if to_local(player.global_position).y > -0.5 else "Подняться в надстройку"
 
 func interact(player: Node3D) -> void:
 	if not opened:
