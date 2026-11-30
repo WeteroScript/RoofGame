@@ -37,13 +37,14 @@ var _looking := true
 func _ready() -> void:
 	add_to_group("player")
 	_spawn = global_transform
-	_bind("roof_left", [KEY_A, KEY_LEFT])
-	_bind("roof_right", [KEY_D, KEY_RIGHT])
-	_bind("roof_forward", [KEY_W, KEY_UP])
-	_bind("roof_back", [KEY_S, KEY_DOWN])
-	_bind("roof_run", [KEY_SHIFT])
-	_bind("roof_jump", [KEY_SPACE])
-	_bind("roof_use", [KEY_E])
+	if not OS.has_feature("mobile"):
+		_bind("roof_left", [KEY_A, KEY_LEFT])
+		_bind("roof_right", [KEY_D, KEY_RIGHT])
+		_bind("roof_forward", [KEY_W, KEY_UP])
+		_bind("roof_back", [KEY_S, KEY_DOWN])
+		_bind("roof_run", [KEY_SHIFT])
+		_bind("roof_jump", [KEY_SPACE])
+		_bind("roof_use", [KEY_E])
 
 	var capsule := CapsuleShape3D.new()
 	capsule.height = 1.78
@@ -133,7 +134,8 @@ func _physics_process(delta: float) -> void:
 	var stick := Vector2.ZERO
 	if captured:
 		stick = _touch_controls.movement if _touch_controls != null else Input.get_vector("roof_left", "roof_right", "roof_forward", "roof_back")
-	var speed := RUN_SPEED if Input.is_action_pressed("roof_run") or (_touch_controls != null and _touch_controls.running) else WALK_SPEED
+	var running: bool = _touch_controls.running if _touch_controls != null else Input.is_action_pressed("roof_run")
+	var speed := RUN_SPEED if running else WALK_SPEED
 	var target := transform.basis * Vector3(stick.x, 0.0, stick.y) * speed
 	var planar := Vector2(velocity.x, velocity.z)
 	var acceleration := 11.0 if is_on_floor() else 2.0

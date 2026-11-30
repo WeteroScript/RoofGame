@@ -60,5 +60,5 @@ func refresh() -> void:
         var acquired: bool = player.call("has_item", ITEM_IDS[i])
         var equipped: bool = player.get("selected_item") == ITEM_IDS[i]
         _slots[i].disabled = not acquired
-        _slots[i].text = ("%d  %s" % [i + 1, NAMES[i]]) if acquired else ("%d  —" % (i + 1))
+        _slots[i].text = NAMES[i] if acquired else "—"
         _slots[i].modulate = Color("#99ebc4") if equipped else Color.WHITE
