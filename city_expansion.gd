@@ -2,6 +2,7 @@ extends RefCounted
 
 const Interaction = preload("res://district_interaction.gd")
 const Skyline = preload("res://skyline.gd")
+const ResidentialTower = preload("res://residential_tower.gd")
 const Tools = preload("res://lock_tools.gd")
 
 var world: Node3D
@@ -24,10 +25,11 @@ func build(target: Node3D) -> void:
 	add_sign("СОВЕТСКИЙ КВАРТАЛ",Vector3(24,2.1,34),0.015)
 	add_sign("ВОКЗАЛ ←   СКВЕР →",Vector3(69,2.5,53),0.014)
 	district("НОВЫЕ ЖК",Vector3(194,0,-77),Vector2(192,102))
-	for x in [125,191,257]:
-		residential_block(Vector3(x,0,-101),16 + int(x == 191)*5)
-		residential_block(Vector3(x,0,-49),12 + int(x == 125)*4)
-		walkway(Vector3(x+18,0.026,-76),Vector2(4,104))
+	for i in 3:
+		var x := 125.0 + i*66.0
+		ResidentialTower.new().build(self,Vector3(x,0,-101),23+int(i == 1)*3,i*2+1)
+		ResidentialTower.new().build(self,Vector3(x,0,-49),21-int(i == 1)*3,i*2+2)
+		walkway(Vector3(x+18,0,-76),Vector2(4,104))
 		world._lawn(Vector2(x,-76),Vector2(31,26))
 		world._playground(Vector3(x,0.038,-76))
 	for z in [-91,-60,-34]:
@@ -45,6 +47,7 @@ func build(target: Node3D) -> void:
 	shop(Vector3(109,0,17))
 	civic_square()
 	neighborhood_blocks()
+	fill_city_blocks()
 	station()
 	riverfront()
 
@@ -59,6 +62,63 @@ func neighborhood_blocks() -> void:
 	walkway(Vector3(-57,0.027,-34),Vector2(3.8,125))
 
 	sports_ground(Vector3(-7,0,-82))
+
+func fill_city_blocks() -> void:
+	# Leave the station approach open and fill the plots on either side of it.
+	for x in [-110,-2]:
+		walkway(Vector3(x,0,75),Vector2(4,58))
+		world._lawn(Vector2(x+13,81),Vector2(24,22))
+		world._playground(Vector3(x+13,0,81),Vector2(17,21))
+	infill_house(Vector3(-112,0,58),5,Vector2(25,11))
+	infill_house(Vector3(-6,0,59),6,Vector2(28,12))
+	infill_house(Vector3(-122,0,136),4,Vector2(18,14))
+	infill_house(Vector3(-122,0,164),5,Vector2(18,14))
+	walkway(Vector3(-130,0,149),Vector2(3.2,69))
+	world._bench(Vector3(-122,0,152),0.0)
+
+	# Small buildings and a play garden in the strip beside the modern quarter.
+	walkway(Vector3(72,0,-70),Vector2(3.1,100))
+	for z in [-107,-79,-39]:
+		infill_house(Vector3(85,0,z),4+int(z == -79),Vector2(16,12))
+		walkway(Vector3(80,0,z+8),Vector2(17,3))
+	world._lawn(Vector2(84,-57),Vector2(19,22))
+	world._playground(Vector3(84,0,-57),Vector2(16,18))
+	for z in [-115,-67,-28]:
+		world._tree(Vector3(92,0,z),4.3)
+	infill_house(Vector3(38,0,-99),6,Vector2(22,12))
+	infill_house(Vector3(38,0,-66),5,Vector2(22,12))
+	walkway(Vector3(51,0,-81),Vector2(3.5,71))
+	walkway(Vector3(26,0,-115),Vector2(51,3.8))
+
+	# A landscaped edge separates the business quarter from the perimeter road.
+	walkway(Vector3(283,0,109),Vector2(3.9,130))
+	for z in [64,97,145,172]:
+		infill_house(Vector3(270,0,z),4+int(z == 97),Vector2(19,12))
+		walkway(Vector3(277,0,z+8),Vector2(15,3))
+	for z in [80,119,158]:
+		world._tree(Vector3(273,0,z),5.2)
+	for x in [-96,-21,115,199,258]:
+		infill_house(Vector3(x,0,280),3,Vector2(28,12))
+		walkway(Vector3(x,0,268),Vector2(4,21))
+	world._lawn(Vector2(159,276),Vector2(35,25))
+	world._playground(Vector3(159,0,276),Vector2(22,22))
+	walkway(Vector3(159,0,259),Vector2(5,9))
+
+func infill_house(at: Vector3, levels: int, size: Vector2) -> void:
+	var height := levels*2.85
+	var half_depth := size.y*0.5
+	world._surface(at,size,"",world.Surface.BUILDING)
+	world._box(at+Vector3.UP*height*0.5,Vector3(size.x,height,size.y),"#afa08e",true)
+	world._box(at+Vector3.UP*(height+0.12),Vector3(size.x+0.38,0.28,size.y+0.38),"#616967")
+	for side in [-1,1]:
+		var z: float = side*(half_depth+0.035)
+		for level in levels:
+			for window in range(1,7):
+				var x := (window/7.0-0.5)*size.x
+				var tint := "#78949a" if (window+level)%4 == 0 else "#536a73"
+				world._box(at+Vector3(x,1.58+level*2.85,z),Vector3(1.37,1.32,0.12),tint)
+	world._box(at+Vector3(0,1.08,half_depth+0.05),Vector3(1.16,2.16,0.17),"#45564e")
+	world._box(at+Vector3(0,2.35,half_depth+0.51),Vector3(2.42,0.18,1.11),"#7e8178")
 
 func sports_ground(at: Vector3) -> void:
 	world._lawn(Vector2(at.x,at.z),Vector2(57,46))
@@ -156,93 +216,6 @@ func riverfront() -> void:
 func district(title: String, at: Vector3, size: Vector2) -> void:
 	world._surface(at,size,"#b7b6a5",world.Surface.PAVEMENT)
 	add_sign(title, at + Vector3(0,2.8,size.y/2-2), 0.019)
-
-func residential_block(at: Vector3, levels: int) -> void:
-	var height := levels * 3.05
-	var width := 23.0
-	var depth := 15.0
-	var frame := "#c9c4af"
-	var glazing := "#487574"
-	var lobby_height := 6.1
-	world._box(at + Vector3(0,(height+lobby_height)/2,0),
-		Vector3(width,height-lobby_height,depth),frame,true)
-	residential_lobby(at, width, depth, lobby_height)
-	for side in [-1,1]:
-		for level in range(2,levels):
-			var y := 1.65 + level * 3.05
-			world._box(at + Vector3(0,y,side*7.52),Vector3(width-0.8,2.5,0.06),glazing)
-			world._box(at + Vector3(side*(width/2+0.02),y,0),Vector3(0.06,2.5,depth-0.8),glazing)
-		for bay in range(1,8):
-			world._box(at + Vector3((bay/8.0-0.5)*width,(height+lobby_height)/2,side*7.57),Vector3(0.09,height-lobby_height,0.045),frame)
-		world._box(at + Vector3(0,height+0.40,side*7.43),Vector3(width,0.8,0.14),frame,true)
-		world._box(at + Vector3(side*(width/2-0.07),height+0.40,0),Vector3(0.14,0.8,depth),frame,true)
-	world._box(at + Vector3(0,height+1.15,-3.6),Vector3(5,2.3,3.8),frame,true)
-	for vent in [-4,3]:
-		world._box(at + Vector3(vent,height+0.36,0),Vector3(1.34,0.72,1.3),"#83908f",true)
-	# Recessed white bands and projecting brick bays separate the residential facade.
-	for side in [-1,1]:
-		for bay in [-8.0,-3.3,3.3,8.0]:
-			world._box(at+Vector3(bay,(height+lobby_height)/2,side*7.61),
-				Vector3(0.32,height-lobby_height,0.28),"#e0d9c8")
-		for x in [-9.6,9.6]:
-			world._box(at+Vector3(x,(height+lobby_height)/2,side*7.72),
-				Vector3(1.7,height-lobby_height,0.32),"#9c735d")
-		world._box(at+Vector3(0,6.17,side*7.64),Vector3(width,0.28,0.34),"#ded8c9")
-	for x in [-7.2,7.2]:
-		world._box(at+Vector3(x,height+0.74,-3.9),Vector3(3.4,1.48,3.5),"#ded8c9",true)
-		world._box(at+Vector3(x,height+1.53,-3.9),Vector3(3.62,0.12,3.76),"#778482")
-	# The existing lift interaction is now inside the entrance hall.
-	var lobby := at + Vector3(0,0,-3.65)
-	var roof := at + Vector3(0,height,3.95)
-	terminal(lobby + Vector3(0,1.14,-1.30), "Экспресс-лифт · на крышу", roof, "#216563")
-	terminal(roof + Vector3(0,1.14,-0.9), "Экспресс-лифт · в лобби", lobby, "#216563")
-	world._box(roof+Vector3(0,0.012,-0.25),Vector3(2.4,0.025,1.8),"#bd9b58")
-	add_sign("ЛИФТ", lobby + Vector3(0,2.48,-1.32),0.010)
-
-func residential_lobby(at: Vector3, width: float, depth: float, height: float) -> void:
-	var stone := "#82766b"
-	var wood := "#895e41"
-	var dark := "#383331"
-	var warm := "#ffdb9d"
-	var window := "#dbf4fa"
-	if not world._materials.has(window):
-		var glass := StandardMaterial3D.new()
-		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		glass.albedo_color = Color(0.76,0.87,0.89,0.25)
-		world._materials[window] = glass
-	world._box(at+Vector3(0,-0.075,0),Vector3(width,0.16,depth),dark,true)
-	world._box(at+Vector3(0,height/2,-7.40),Vector3(width,height,0.2),stone,true)
-	for side in [-1,1]:
-		world._box(at+Vector3(side*(width/2-0.1),height/2,0),Vector3(0.2,height,depth),stone,true)
-		var pane_width := width/2-1.6
-		world._box(at+Vector3(side*(1.6+pane_width/2),height/2,7.44),
-			Vector3(pane_width,height,0.11),window,true)
-		for bay in range(5):
-			world._box(at+Vector3(side*(1.64+bay*2.39),height/2,7.50),Vector3(0.12,height,0.15),dark)
-		world._box(at+Vector3(side*4.85,1.43,-6.76),Vector3(5.5,2.86,0.16),wood)
-		for slat in range(18):
-			world._box(at+Vector3(side*(2.25+slat*0.30),1.43,-6.661),
-				Vector3(0.035,2.85,0.026),"#a17350")
-		world._box(at+Vector3(side*4.85,2.92,-6.64),Vector3(5.5,0.07,0.08),warm)
-		world._box(at+Vector3(side*7,4.2,0),Vector3(0.06,0.04,9.5),warm)
-	world._box(at+Vector3(0,4.41,7.44),Vector3(3.21,3.38,0.11),window,true)
-	world._box(at+Vector3(0,2.70,7.53),Vector3(3.26,0.10,0.15),dark)
-	world._box(at+Vector3(-4.3,0.57,-1.5),Vector3(3.5,1.14,0.86),dark,true)
-	world._box(at+Vector3(-4.3,0.13,-1.045),Vector3(3.4,0.075,0.048),warm)
-	for depth_offset in [-1.4,1.8]:
-		world._box(at+Vector3(5.7,0.31,depth_offset),Vector3(2.5,0.62,0.93),wood,true)
-		world._box(at+Vector3(5.7,0.68,depth_offset+0.38),Vector3(2.5,0.62,0.25),wood,true)
-	world._box(at+Vector3(5.7,0.21,0.25),Vector3(1.02,0.42,0.7),dark,true)
-	world._box(at+Vector3(0,1.16,-5.27),Vector3(2.29,2.33,0.21),stone)
-	for side in [-1,1]:
-		world._box(at+Vector3(side*0.49,1.11,-5.13),Vector3(0.97,2.22,0.08),dark)
-	var lamp := OmniLight3D.new()
-	lamp.position = at+Vector3(0,4.5,-1)
-	lamp.light_color = Color(warm)
-	lamp.light_energy = 1.15
-	lamp.omni_range = 14
-	world.add_child(lamp)
-
 
 func bridge() -> void:
 	var half_width := 8.0 * Skyline.BRIDGE_TOWER_SCALE
