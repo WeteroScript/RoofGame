@@ -7,8 +7,8 @@ const FLOOR := "#626667"
 const WINDOW := "#bfe5ee"
 const METAL := "#86989b"
 
-const WEST_AT := Vector3(95,0,-43)
-const SPIRAL_AT := Vector3(155,0,-43)
+const WEST_AT := Vector3(255,0,-43)
+const SPIRAL_AT := Vector3(315,0,-43)
 const WEST_ROOF := 242.4 - 2.86
 const SPIRAL_ROOF := 246.0 - 2.86
 const BRIDGE_TOWER_SCALE := 2.5
@@ -38,8 +38,8 @@ func build(expansion: RefCounted) -> void:
 	world._materials["#fff0c4"] = luminaire
 	tower(WEST_AT,WEST_ROOF,62,"РУБЕЖ","#3d708b",1,1,BRIDGE_TOWER_SCALE)
 	tower(SPIRAL_AT,SPIRAL_ROOF,52,"СПИРАЛЬ","#408587",-1,3,BRIDGE_TOWER_SCALE)
-	tower(Vector3(170,0,20),374.0-3.53,97,"ПАНОРАМА","#31556d",0,2,2.85)
-	tower(Vector3(102,0,20),354.3-2.86,85,"ГОРИЗОНТ","#557786",0,0,2.65)
+	tower(Vector3(330,0,20),374.0-3.53,97,"ПАНОРАМА","#31556d",0,2,2.85)
+	tower(Vector3(262,0,20),354.3-2.86,85,"ГОРИЗОНТ","#557786",0,0,2.65)
 
 func tower(at: Vector3, height: float, levels: int, title: String, tint: String, bridge_side: int, profile: int, scale_xz: float) -> void:
 	origin = at

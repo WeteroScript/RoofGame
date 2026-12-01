@@ -8,34 +8,108 @@ var world: Node3D
 
 func build(target: Node3D) -> void:
 	world = target
-	# Roads link the Soviet courtyard, the shop and both new districts.
-	road(Vector3(61,-0.009,-13), Vector3(12,0.048,110))
-	road(Vector3(22,0,-53), Vector3(111,0.05,10))
-	road(Vector3(126,-0.004,-12), Vector3(125,0.05,10))
-	for z in range(-65,40,5):
-		world._box(Vector3(61,0.035,z),Vector3(0.13,0.012,2.4),"#d0ccb4")
-	for x in [9,40,82]:
-		for z in range(-57,-48):
-			world._box(Vector3(x,0.037,z),Vector3(3.0,0.014,0.39),"#deddd1")
+	# The ring of avenues and sidewalks connects distinct city blocks.
+	avenue(Vector2(-141,-115),Vector2(350,-115))
+	avenue(Vector2(-141,41),Vector2(-55,41))
+	avenue(Vector2(55,41),Vector2(221,41))
+	avenue(Vector2(-141,41),Vector2(-141,-220))
+	avenue(Vector2(61,41),Vector2(61,-115))
+	avenue(Vector2(221,41),Vector2(221,-115))
+	avenue(Vector2(12,-115),Vector2(12,-174))
+	avenue(Vector2(-76,-174),Vector2(105,-174))
+	avenue(Vector2(221,-12),Vector2(362,-12))
+	avenue(Vector2(362,-12),Vector2(362,54))
+	avenue(Vector2(221,54),Vector2(362,54))
+	avenue(Vector2(221,41),Vector2(221,54))
+	for junction in [Vector2(61,-115), Vector2(12,-115), Vector2(221,-115), Vector2(-141,-115)]:
+		crossing(junction)
 
-	district("НОВЫЕ ЖК", Vector3(10,0,-77), Vector2(102,34))
-	for x in [-25,12,46]:
-		residential_block(Vector3(x,0,-79), 7 + int(x == 12) * 2)
-	for x in [-38,-7,26,54]:
-		world._tree(Vector3(x,0,-66),5.0)
-		world._bench(Vector3(x,0,-63),0.0)
+	add_sign("← СТАНЦИЯ    ↑ НОВЫЕ ЖК    ДЕЛОВОЙ КВАРТАЛ →",Vector3(49,2.4,-104),0.010)
+	add_sign("ТОРГОВАЯ ПЛОЩАДЬ →",Vector3(58,2.2,-67),0.012)
 
-	district("НЕБОСКРЁБЫ", Vector3(132,0,-12), Vector2(121,110))
+	add_sign("СОВЕТСКИЙ КВАРТАЛ",Vector3(49,2.1,42),0.015)
+	district("НОВЫЕ ЖК", Vector3(12,0,-207), Vector2(174,49))
+	for x in [-48,12,72]:
+		residential_block(Vector3(x,0,-209), 7 + int(x == 12) * 2)
+		walkway(Vector3(x,0.008,-189),Vector2(3.8,24))
+	for x in [-67,-32,-12,32,52,93]:
+		world._tree(Vector3(x,0,-191),5.0)
+		world._bench(Vector3(x,0,-185),0.0)
+
+	district("ДЕЛОВОЙ КВАРТАЛ", Vector3(292,0,-12), Vector2(121,110))
 	Skyline.new().build(self)
 	bridge()
-	for x in [81,115,143,184]:
+	for x in [241,275,303,344]:
 		world._bench(Vector3(x,0,-5),0.0)
 		world._tree(Vector3(x,0,-4),4.8)
-	shop(Vector3(65,0,-39))
+	walkway(Vector3(229,0.027,-58),Vector2(4,92))
+	commercial_square()
+	neighborhood_blocks()
 	station()
 
-func road(at: Vector3, dimensions: Vector3) -> void:
-	world._box(at,dimensions,"#50555a")
+func neighborhood_blocks() -> void:
+	# Low-rise side streets connect the old courtyard to the western avenue.
+	for x in [-111,-71]:
+		for z in [-78,-39,3]:
+			world._background_block(Vector3(x,0,z),4+int(z == -39),true)
+		walkway(Vector3(x,0.021,-17),Vector2(4,110))
+		for z in [-63,-25,19]:
+			world._tree(Vector3(x+9,0,z),5.4)
+	walkway(Vector3(-89,0.026,22),Vector2(94,4))
+	# A long promenade runs along the south of the city.
+	walkway(Vector3(113,0.023,76),Vector2(473,5))
+	for x in range(-96,356,16):
+		world._tree(Vector3(x,0,81),5.5)
+		if x % 32 == 0:
+			world._bench(Vector3(x,0,72),PI)
+	for x in [-130,55,225,349]:
+		walkway(Vector3(x,0.025,60),Vector2(4,32))
+
+func avenue(first: Vector2, last: Vector2) -> void:
+	var center := (first+last)*0.5
+	var horizontal := is_equal_approx(first.y,last.y)
+	var length := first.distance_to(last)
+	var surface := Vector3(length+10,0.044,10) if horizontal else Vector3(10,0.040,length+10)
+	world._box(Vector3(center.x,0,center.y),surface,"#50555a")
+	var pavement := Vector2(length,3.8) if horizontal else Vector2(3.8,length)
+	var across := Vector3.BACK if horizontal else Vector3.RIGHT
+	var along := Vector3.RIGHT if horizontal else Vector3.BACK
+	for side in [-1,1]:
+		walkway(Vector3(center.x,0.025,center.y)+across*side*6.9,pavement)
+	for marker in range(1,floori(length/8.0)):
+		var origin := Vector3(minf(first.x,last.x),0.025,minf(first.y,last.y))
+		var at := origin+along*(marker*8.0)
+		var dash := Vector3(3.0,0.012,0.125) if horizontal else Vector3(0.125,0.012,3.0)
+		world._box(at,dash,"#c4c0ab")
+
+func crossing(junction: Vector2) -> void:
+	for stripe in range(-4,5):
+		world._box(Vector3(junction.x+stripe,0.034,junction.y+8.0),
+			Vector3(0.38,0.016,3.0),"#dcd6c6")
+		world._box(Vector3(junction.x+8.0,0.034,junction.y+stripe),
+			Vector3(3.0,0.016,0.38),"#dcd6c6")
+
+func walkway(at: Vector3, size: Vector2) -> void:
+	world._box(at,Vector3(size.x,0.026,size.y),"#c9bfab")
+
+func commercial_square() -> void:
+	var square := Vector3(84,0,-88)
+	district("ТОРГОВАЯ ПЛОЩАДЬ",square,Vector2(35,38))
+	shop(Vector3(84,0,-93))
+	walkway(Vector3(74,0.024,-73),Vector2(26,3.7))
+	for x in [73,93]:
+		world._tree(Vector3(x,0,-78),5.2)
+		world._bench(Vector3(x,0,-76),0.0)
+	# A park gives the walk between the shop and offices its own landmarks.
+	for x in [127,175]:
+		world._lawn(Vector2(x,-69),Vector2(37,58))
+		for z in [-91,-76,-61,-46]:
+			world._tree(Vector3(x-10,0,z),6.2)
+			world._tree(Vector3(x+10,0,z),5.1)
+		world._bench(Vector3(x,0,-52),0.0)
+	walkway(Vector3(151,0.025,-73),Vector2(6,84))
+	walkway(Vector3(151,0.027,-69),Vector2(130,4.4))
+	add_sign("СКВЕР",Vector3(151,2.1,-38),0.015)
 
 func district(title: String, at: Vector3, size: Vector2) -> void:
 	world._box(at + Vector3.DOWN * 0.02,Vector3(size.x,0.073,size.y),"#b7b6a5")
@@ -160,9 +234,10 @@ func shop(at: Vector3) -> void:
 	world.add_child(light)
 
 func station() -> void:
-	world._box(Vector3(-7,0.004,-89),Vector3(4,0.07,29),"#c9bfab")
-	world._box(Vector3(1,0.007,-103),Vector3(19,0.07,4),"#c9bfab")
-	var at := Vector3(9,0,-108)
+	var offset := Vector3(-150,0,-130)
+	walkway(offset+Vector3(9,0.008,-97),Vector2(8,21))
+	district("ПРИВОКЗАЛЬНЫЙ РАЙОН",offset+Vector3(9,0,-101),Vector2(65,23))
+	var at := offset+Vector3(9,0,-108)
 	world._box(at+Vector3(0,0.01,2),Vector3(35,0.06,25),"#b7b6a5")
 	world._box(at+Vector3(0,3.9,0),Vector3(30,0.34,10),"#4c6871",true)
 	for x in [-14,14]:
@@ -172,25 +247,30 @@ func station() -> void:
 			world._box(at+Vector3(x,1.9,z),Vector3(0.32,3.8,0.32),"#d4ccb9",true)
 	add_sign("ЖЕЛЕЗНОДОРОЖНАЯ СТАНЦИЯ",at+Vector3(0,3.9,5.03),0.018)
 	for z in [-119,-130]:
-		world._box(Vector3(9,0.01,z),Vector3(110,0.075,3),"#66635c")
+		world._box(offset+Vector3(9,0.01,z),Vector3(110,0.075,3),"#66635c")
 		for side in [-1,1]:
-			world._box(Vector3(9,0.09,z+side*0.76),Vector3(110,0.07,0.065),"#9ca8a7")
+			world._box(offset+Vector3(9,0.09,z+side*0.76),Vector3(110,0.07,0.065),"#9ca8a7")
 		for x in range(-45,64,2):
-			world._box(Vector3(x,0.058,z),Vector3(0.155,0.035,2.25),"#654c3d")
+			world._box(offset+Vector3(x,0.058,z),Vector3(0.155,0.035,2.25),"#654c3d")
 	for z in [-115,-125]:
-		world._box(Vector3(9,0.105,z),Vector3(94,0.27,4.4),"#c4c0af",true)
-		world._box(Vector3(9,0.251,z-2.02),Vector3(93,0.022,0.19),"#e7b852")
+		world._box(offset+Vector3(9,0.105,z),Vector3(94,0.27,4.4),"#c4c0af",true)
+		world._box(offset+Vector3(9,0.251,z-2.02),Vector3(93,0.022,0.19),"#e7b852")
 		for x in [-25,-9,4,23,39]:
-			world._box(Vector3(x,1.65,z),Vector3(0.14,2.8,0.14),"#4a626c",true)
-			world._bench(Vector3(x+2,0.24,z+0.6),0.0)
-		world._box(Vector3(7,3.03,z),Vector3(68,0.18,3.45),"#557789",true)
+			world._box(offset+Vector3(x,1.65,z),Vector3(0.14,2.8,0.14),"#4a626c",true)
+			world._bench(offset+Vector3(x+2,0.24,z+0.6),0.0)
+		world._box(offset+Vector3(7,3.03,z),Vector3(68,0.18,3.45),"#557789",true)
 	# Ramps meet the raised platform and the crossing deck at their edges.
-	platform_ramp(Vector3(9,0.105,-111.8))
-	platform_ramp(Vector3(52,0.10,-111.8))
+	platform_ramp(offset+Vector3(9,0.105,-111.8))
+	platform_ramp(offset+Vector3(52,0.10,-111.8))
 	# Level pedestrian crossing at the east end of the platforms.
-	world._box(Vector3(52,0.105,-120),Vector3(4,0.25,14.4),"#8c8981",true)
-	for x in [-13,0,13,26]:
-		world._tree(Vector3(x,0,-98),4.7)
+	world._box(offset+Vector3(52,0.105,-120),Vector3(4,0.25,14.4),"#8c8981",true)
+	for x in [-15,-5,23,33]:
+		world._tree(offset+Vector3(x,0,-98),4.7)
+
+	for x in [-170,-111]:
+		world._bench(Vector3(x,0,-224),0.0)
+		world._tree(Vector3(x,0,-227),5.3)
+
 
 func platform_ramp(at: Vector3) -> void:
 	var basis := Basis(Vector3.RIGHT, atan2(0.27, 2.0))

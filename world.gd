@@ -155,7 +155,7 @@ func _flush_geometry() -> void:
 
 
 func _terrain() -> void:
-	_box(Vector3(0, -0.28, 0), Vector3(430, 0.5, 430), "#85815f", true)
+	_box(Vector3(73, -0.28, -96), Vector3(760, 0.5, 560), "#85815f", true)
 	# Keep the asphalt below the cabin floor when the lift is at street level.
 	_box(Vector3(0, -0.04, -1), Vector3(111, 0.04, 101), "#848580")
 	# Worn light curbs enclose the lawns, with gaps between islands for footpaths.
@@ -171,10 +171,10 @@ func _terrain() -> void:
 	for z in range(38, 45, 1):
 		_box(Vector3(0, 0.017, z), Vector3(3.8, 0.022, 0.42), "#d5cdb2")
 	# Outer boundaries leave the whole expanded map connected.
-	for z in [-139, 47]:
-		_fence(Vector3(-55,0,z),Vector3(202,0,z))
-	for x in [-55,202]:
-		_fence(Vector3(x,0,-139),Vector3(x,0,47))
+	for z in [-310, 118]:
+		_fence(Vector3(-235,0,z),Vector3(382,0,z))
+	for x in [-235,382]:
+		_fence(Vector3(x,0,-310),Vector3(x,0,118))
 
 
 func _lawn(center: Vector2, size: Vector2) -> void:
@@ -305,16 +305,16 @@ func _tree(at: Vector3, height: float) -> void:
 
 func _surroundings() -> void:
 	# Distant scenery stays outside the playable city boundary.
-	for x in [-96, -60, -20, 23, 68, 106]:
-		_background_block(Vector3(x,0,91+_rng.randf_range(0,20)),_rng.randi_range(4,8))
+	for x in [-210, -160, -105, -55, 5, 60, 120, 173, 228, 285, 340]:
+		_background_block(Vector3(x,0,130+_rng.randf_range(0,15)),_rng.randi_range(4,8))
 	for z in [-115,-75,-35,7,36]:
-		_background_block(Vector3(-82,0,z),_rng.randi_range(4,8))
+		_background_block(Vector3(-253,0,z),_rng.randi_range(4,8))
 
 
-func _background_block(at: Vector3, levels: int) -> void:
+func _background_block(at: Vector3, levels: int, solid := false) -> void:
 	var height := levels * 2.9
 	var paint: String = ["#a9a99a", "#b0a596", "#afad9d"][_rng.randi_range(0, 2)]
-	_box(at + Vector3.UP * height * 0.5, Vector3(27, height, 10), paint)
+	_box(at + Vector3.UP * height * 0.5, Vector3(27, height, 10), paint, solid)
 	_box(at + Vector3.UP * height, Vector3(27.4, 0.32, 10.4), "#78817a")
 	for level in levels:
 		for window in 10:
