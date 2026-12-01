@@ -8,50 +8,45 @@ var world: Node3D
 
 func build(target: Node3D) -> void:
 	world = target
-	# The ring of avenues and sidewalks connects distinct city blocks.
-	avenue(Vector2(-141,-115),Vector2(350,-115))
+	# Four districts meet at a cross-town boulevard and a tree-lined avenue.
+	avenue(Vector2(-141,-130),Vector2(295,-130))
 	avenue(Vector2(-141,41),Vector2(-55,41))
-	avenue(Vector2(55,41),Vector2(221,41))
-	avenue(Vector2(-141,41),Vector2(-141,-220))
-	avenue(Vector2(61,41),Vector2(61,-115))
-	avenue(Vector2(221,41),Vector2(221,-115))
-	avenue(Vector2(12,-115),Vector2(12,-174))
-	avenue(Vector2(-76,-174),Vector2(105,-174))
-	avenue(Vector2(221,-12),Vector2(362,-12))
-	avenue(Vector2(362,-12),Vector2(362,54))
-	avenue(Vector2(221,54),Vector2(362,54))
-	avenue(Vector2(221,41),Vector2(221,54))
-	for junction in [Vector2(61,-115), Vector2(12,-115), Vector2(221,-115), Vector2(-141,-115)]:
+	avenue(Vector2(55,41),Vector2(295,41))
+	avenue(Vector2(-141,41),Vector2(-141,-130))
+	avenue(Vector2(-141,41),Vector2(-141,190))
+	avenue(Vector2(61,-130),Vector2(61,205))
+	avenue(Vector2(295,-130),Vector2(295,190))
+	avenue(Vector2(-141,190),Vector2(295,190))
+	avenue(Vector2(95,-17),Vector2(295,-17))
+	for junction in [Vector2(61,41),Vector2(-141,41),Vector2(295,41),Vector2(61,190)]:
 		crossing(junction)
 
-	add_sign("← СТАНЦИЯ    ↑ НОВЫЕ ЖК    ДЕЛОВОЙ КВАРТАЛ →",Vector3(49,2.4,-104),0.010)
-	add_sign("ТОРГОВАЯ ПЛОЩАДЬ →",Vector3(58,2.2,-67),0.012)
-
-	add_sign("СОВЕТСКИЙ КВАРТАЛ",Vector3(49,2.1,42),0.015)
-	district("НОВЫЕ ЖК", Vector3(12,0,-227), Vector2(174,89))
-	for x in [-48,12,72]:
-		residential_block(Vector3(x,0,-209),7 + int(x == 12) * 2)
-		residential_block(Vector3(x,0,-255),8)
-		walkway(Vector3(x,0.024,-189),Vector2(3.8,24))
-		walkway(Vector3(x+15,0.026,-227),Vector2(4,77))
-		world._lawn(Vector2(x,-230),Vector2(26,22))
-		world._playground(Vector3(x,0.038,-230))
-	for z in [-244,-219,-191]:
-		walkway(Vector3(12,0.027,z),Vector2(161,3.8))
-		for x in [-67,-32,-12,32,52,93]:
+	add_sign("СОВЕТСКИЙ КВАРТАЛ",Vector3(24,2.1,34),0.015)
+	add_sign("ВОКЗАЛ ←   СКВЕР →",Vector3(60,2.5,53),0.014)
+	district("НОВЫЕ ЖК",Vector3(194,0,-77),Vector2(192,102))
+	for x in [125,191,257]:
+		residential_block(Vector3(x,0,-101),16 + int(x == 191)*5)
+		residential_block(Vector3(x,0,-49),12 + int(x == 125)*4)
+		walkway(Vector3(x+18,0.026,-76),Vector2(4,104))
+		world._lawn(Vector2(x,-76),Vector2(31,26))
+		world._playground(Vector3(x,0.038,-76))
+	for z in [-91,-60,-34]:
+		walkway(Vector3(193,0.027,z),Vector2(180,3.8))
+		for x in [109,150,175,216,240,279]:
 			world._tree(Vector3(x,0,z-2.5),4.8)
-			world._bench(Vector3(x,0,z+3.2),0.0)
+			world._bench(Vector3(x,0,z+2.6),0.0)
 
-	district("ДЕЛОВОЙ КВАРТАЛ", Vector3(292,0,-12), Vector2(121,110))
+	district("ДЕЛОВОЙ КВАРТАЛ",Vector3(192,0,120),Vector2(131,116))
 	Skyline.new().build(self)
 	bridge()
-	for x in [241,275,303,344]:
-		world._bench(Vector3(x,0,-5),0.0)
-		world._tree(Vector3(x,0,-4),4.8)
-	walkway(Vector3(229,0.027,-58),Vector2(4,92))
-	commercial_square()
+	for x in [141,175,203,244]:
+		world._bench(Vector3(x,0,124),0.0)
+		world._tree(Vector3(x,0,128),4.8)
+	shop(Vector3(109,0,17))
+	civic_square()
 	neighborhood_blocks()
 	station()
+	riverfront()
 
 func neighborhood_blocks() -> void:
 	# Two planted courtyard blocks sit between the old center and the western avenue.
@@ -62,14 +57,22 @@ func neighborhood_blocks() -> void:
 		walkway(center+Vector3(0,0.083,23),Vector2(2.7,17))
 		walkway(center+Vector3(26,0.024,0),Vector2(27,3.6))
 	walkway(Vector3(-57,0.027,-34),Vector2(3.8,125))
-	# A long promenade runs along the south of the city.
-	walkway(Vector3(113,0.023,76),Vector2(473,5))
-	for x in range(-96,356,16):
-		world._tree(Vector3(x,0,81),5.5)
-		if x % 32 == 0:
-			world._bench(Vector3(x,0,72),PI)
-	for x in [-130,55,225,349]:
-		walkway(Vector3(x,0.025,60),Vector2(4,32))
+
+	sports_ground(Vector3(-7,0,-82))
+
+func sports_ground(at: Vector3) -> void:
+	world._lawn(Vector2(at.x,at.z),Vector2(57,46))
+	world._box(at+Vector3.UP*0.069,Vector3(43,0.07,29),"#5d774f")
+	for side in [-1,1]:
+		world._box(at+Vector3(0,0.111,side*13.4),Vector3(40,0.012,0.13),"#dbd8bb")
+		world._box(at+Vector3(side*19.95,0.111,0),Vector3(0.13,0.012,26.8),"#dbd8bb")
+		var x: float = side*20.55
+		for z in [-2.4,2.4]:
+			world._box(at+Vector3(x,1.05,z),Vector3(0.095,2.1,0.095),"#e4dfc9",true)
+		world._box(at+Vector3(x,2.09,0),Vector3(0.095,0.095,4.87),"#e4dfc9")
+		world._bench(at+Vector3(side*12,0,17),0.0)
+	world._box(at+Vector3.UP*0.113,Vector3(0.13,0.012,26.8),"#dbd8bb")
+
 
 func soviet_court(center: Vector3, index: int) -> void:
 	world._lawn(Vector2(center.x,center.z),Vector2(67,59))
@@ -115,24 +118,40 @@ func crossing(junction: Vector2) -> void:
 func walkway(at: Vector3, size: Vector2) -> void:
 	world._box(at,Vector3(size.x,0.026,size.y),"#c9bfab")
 
-func commercial_square() -> void:
-	var square := Vector3(84,0,-88)
-	district("ТОРГОВАЯ ПЛОЩАДЬ",square,Vector2(35,38))
-	shop(Vector3(84,0,-93))
-	walkway(Vector3(74,0.024,-73),Vector2(26,3.7))
-	for x in [73,93]:
-		world._tree(Vector3(x,0,-78),5.2)
-		world._bench(Vector3(x,0,-76),0.0)
-	# A park gives the walk between the shop and offices its own landmarks.
-	for x in [127,175]:
-		world._lawn(Vector2(x,-69),Vector2(37,58))
-		for z in [-91,-76,-61,-46]:
-			world._tree(Vector3(x-10,0,z),6.2)
-			world._tree(Vector3(x+10,0,z),5.1)
-		world._bench(Vector3(x,0,-52),0.0)
-	walkway(Vector3(151,0.025,-73),Vector2(6,84))
-	walkway(Vector3(151,0.027,-69),Vector2(130,4.4))
-	add_sign("СКВЕР",Vector3(151,2.1,-38),0.015)
+func civic_square() -> void:
+	var center := Vector3(97,0,85)
+	world._lawn(Vector2(center.x,center.z),Vector2(49,62))
+	for yaw in [-0.65,0.65]:
+		world._box(center+Vector3.UP*0.085,Vector3(3.2,0.045,61),"#cfac87",false,yaw)
+	world._box(center+Vector3.UP*0.095,Vector3(49,0.038,3.6),"#cfac87")
+	world._pole(center+Vector3.UP*0.32,0.53,4.4,"#9caaa8")
+	world._pole(center+Vector3.UP*0.60,0.066,4.05,"#529ea7")
+	world._pole(center+Vector3.UP*1.03,0.89,0.22,"#bdd8d9")
+	for x in [-17,17]:
+		for z in [-24,-13,13,24]:
+			world._tree(center+Vector3(x,0,z),5.8)
+		for z in [-18,18]:
+			world._bench(center+Vector3(x,0,z),PI/2)
+	walkway(Vector3(70,0.028,85),Vector2(12,4))
+	add_sign("ЦЕНТРАЛЬНЫЙ СКВЕР",center+Vector3(0,2.25,28),0.013)
+
+func riverfront() -> void:
+	world._box(Vector3(75,-2.0,230),Vector3(555,0.15,44),"#316e83")
+	for z in [207.3,252.7]:
+		world._box(Vector3(75,-0.65,z),Vector3(550,1.30,1.3),"#7e8580",true)
+		walkway(Vector3(75,0.026,z+( -3.2 if z < 230 else 3.2)),Vector2(550,5))
+	for x in range(-130,290,15):
+		for z in [199,264]:
+			world._tree(Vector3(x,0,z),5.7)
+		if x % 2 == 0:
+			world._bench(Vector3(x,0,201),0.0)
+	var span := Vector3(61,-0.17,230)
+	world._box(span,Vector3(16,0.34,48),"#555d62",true)
+	for side in [-1,1]:
+		var x: float = 61+side*7.7
+		world._box(Vector3(x,0.49,230),Vector3(0.17,1.0,47),"#4d625e",true)
+		world._box(Vector3(61+side*6.4,0.022,230),Vector3(2.4,0.044,48),"#b9b6a7")
+	avenue(Vector2(61,253),Vector2(61,283))
 
 func district(title: String, at: Vector3, size: Vector2) -> void:
 	world._box(at + Vector3.DOWN * 0.02,Vector3(size.x,0.073,size.y),"#b7b6a5")
@@ -160,6 +179,18 @@ func residential_block(at: Vector3, levels: int) -> void:
 	world._box(at + Vector3(0,height+1.15,-3.6),Vector3(5,2.3,3.8),frame,true)
 	for vent in [-4,3]:
 		world._box(at + Vector3(vent,height+0.36,0),Vector3(1.34,0.72,1.3),"#83908f",true)
+	# Recessed white bands and projecting brick bays separate the residential facade.
+	for side in [-1,1]:
+		for bay in [-8.0,-3.3,3.3,8.0]:
+			world._box(at+Vector3(bay,(height+lobby_height)/2,side*7.61),
+				Vector3(0.32,height-lobby_height,0.28),"#e0d9c8")
+		for x in [-9.6,9.6]:
+			world._box(at+Vector3(x,(height+lobby_height)/2,side*7.72),
+				Vector3(1.7,height-lobby_height,0.32),"#9c735d")
+		world._box(at+Vector3(0,6.17,side*7.64),Vector3(width,0.28,0.34),"#ded8c9")
+	for x in [-7.2,7.2]:
+		world._box(at+Vector3(x,height+0.74,-3.9),Vector3(3.4,1.48,3.5),"#ded8c9",true)
+		world._box(at+Vector3(x,height+1.53,-3.9),Vector3(3.62,0.12,3.76),"#778482")
 	# The existing lift interaction is now inside the entrance hall.
 	var lobby := at + Vector3(0,0,-3.65)
 	var roof := at + Vector3(0,height,3.95)
@@ -257,46 +288,50 @@ func shop(at: Vector3) -> void:
 	world.add_child(light)
 
 func station() -> void:
-	var offset := Vector3(-150,0,-130)
-	walkway(offset+Vector3(9,0.008,-97),Vector2(8,21))
-	district("ПРИВОКЗАЛЬНЫЙ РАЙОН",offset+Vector3(9,0,-101),Vector2(65,23))
-	var at := offset+Vector3(9,0,-108)
-	world._box(at+Vector3(0,0.01,2),Vector3(35,0.06,25),"#b7b6a5")
-	world._box(at+Vector3(0,3.9,0),Vector3(30,0.34,10),"#4c6871",true)
-	for x in [-14,14]:
-		world._box(at+Vector3(x,1.9,0),Vector3(0.32,3.8,9),"#d4ccb9",true)
-	for x in [-10,-5,5,10]:
-		for z in [-4,4]:
-			world._box(at+Vector3(x,1.9,z),Vector3(0.32,3.8,0.32),"#d4ccb9",true)
-	add_sign("ЖЕЛЕЗНОДОРОЖНАЯ СТАНЦИЯ",at+Vector3(0,3.9,5.03),0.018)
-	for z in [-119,-130]:
-		world._box(offset+Vector3(9,0.01,z),Vector3(110,0.075,3),"#66635c")
+	var at := Vector3(-51,0,128)
+	district("ПРИВОКЗАЛЬНАЯ ПЛОЩАДЬ",at+Vector3(0,0,-20),Vector2(129,27))
+	walkway(Vector3(-51,0.026,81),Vector2(8,80))
+	# New terminal model: a tall central concourse and two stone wings.
+	var stone := "#cbb391"
+	var roof := "#53616a"
+	for side in [-1,1]:
+		var wing := at+Vector3(side*25,0,0)
+		world._box(wing+Vector3(0,3.45,0),Vector3(30,6.9,17),stone,true)
+		world._box(wing+Vector3(0,7.10,0),Vector3(31,0.38,18),roof)
+		for bay in range(-2,3):
+			world._box(wing+Vector3(bay*5.25,3.65,-8.56),Vector3(2.65,4.3,0.14),"#547580")
+	world._box(at+Vector3(0,9.25,0),Vector3(23,0.44,19),roof,true)
+	world._box(at+Vector3(0,6.0,0),Vector3(7,5.8,0.36),"#648692")
+	# Glass above the central ground-level passage.
+	world._box(at+Vector3(0,5.5,-8.68),Vector3(16,5.2,0.18),"#547580",true)
+	for x in [-9,-6,-3,3,6,9]:
+		world._box(at+Vector3(x,4.0,-8.86),Vector3(0.34,8,0.34),stone,true)
+	world._box(at+Vector3(0,9.85,-0.8),Vector3(8.5,1.1,7.2),stone)
+	add_sign("ВОКЗАЛ",at+Vector3(0,8.3,-8.81),0.030,PI)
+	walkway(Vector3(-51,0.027,141),Vector2(6,23))
+	for x in [-108,15]:
+		walkway(Vector3(x,0.028,142),Vector2(4,52))
+		world._bench(Vector3(x,0,109),0.0)
+		world._tree(Vector3(x,0,104),5.2)
+	for z in [158,174]:
+		world._box(Vector3(-51,0.01,z),Vector3(132,0.075,3),"#66635c")
 		for side in [-1,1]:
-			world._box(offset+Vector3(9,0.09,z+side*0.76),Vector3(110,0.07,0.065),"#9ca8a7")
-		for x in range(-45,64,2):
-			world._box(offset+Vector3(x,0.058,z),Vector3(0.155,0.035,2.25),"#654c3d")
-	for z in [-115,-125]:
-		world._box(offset+Vector3(9,0.105,z),Vector3(94,0.27,4.4),"#c4c0af",true)
-		world._box(offset+Vector3(9,0.251,z-2.02),Vector3(93,0.022,0.19),"#e7b852")
-		for x in [-25,-9,4,23,39]:
-			world._box(offset+Vector3(x,1.65,z),Vector3(0.14,2.8,0.14),"#4a626c",true)
-			world._bench(offset+Vector3(x+2,0.24,z+0.6),0.0)
-		world._box(offset+Vector3(7,3.03,z),Vector3(68,0.18,3.45),"#557789",true)
-	# Ramps meet the raised platform and the crossing deck at their edges.
-	platform_ramp(offset+Vector3(9,0.105,-111.8))
-	platform_ramp(offset+Vector3(52,0.10,-111.8))
-	# Level pedestrian crossing at the east end of the platforms.
-	world._box(offset+Vector3(52,0.105,-120),Vector3(4,0.25,14.4),"#8c8981",true)
-	for x in [-15,-5,23,33]:
-		world._tree(offset+Vector3(x,0,-98),4.7)
-
-	for x in [-170,-111]:
-		world._bench(Vector3(x,0,-224),0.0)
-		world._tree(Vector3(x,0,-227),5.3)
-
+			world._box(Vector3(-51,0.09,z+side*0.76),Vector3(132,0.07,0.065),"#9ca8a7")
+		for x in range(-115,14,2):
+			world._box(Vector3(x,0.058,z),Vector3(0.155,0.035,2.25),"#654c3d")
+	for z in [151,166]:
+		world._box(Vector3(-51,0.105,z),Vector3(111,0.27,5),"#c4c0af",true)
+		world._box(Vector3(-51,0.251,z+2.25),Vector3(109,0.022,0.19),"#e7b852")
+		for x in [-91,-74,-61,-39,-20,-7]:
+			world._box(Vector3(x,1.65,z),Vector3(0.15,2.8,0.15),"#4a626c",true)
+			world._bench(Vector3(x+2,0.24,z+0.6),0.0)
+		world._box(Vector3(-51,3.12,z),Vector3(91,0.23,4.2),"#557789",true)
+	platform_ramp(Vector3(-51,0.105,147.5))
+	platform_ramp(Vector3(2,0.105,147.5))
+	world._box(Vector3(2,0.10,158),Vector3(3.8,0.26,20),"#928d80",true)
 
 func platform_ramp(at: Vector3) -> void:
-	var basis := Basis(Vector3.RIGHT, atan2(0.27, 2.0))
+	var basis := Basis(Vector3.RIGHT, -atan2(0.27, 2.0))
 	sloped_box(at-basis.y*0.06,Vector3(3.6,0.12,2.02),"#a9a69a",basis)
 
 func sloped_box(center: Vector3, dimensions: Vector3, tint: String, basis: Basis) -> void:
@@ -326,9 +361,10 @@ func terminal(at: Vector3, caption: String, destination: Vector3, tint: String) 
 	world._box(at, shape.size,tint)
 	return button
 
-func add_sign(caption: String, at: Vector3, text_size: float) -> void:
+func add_sign(caption: String, at: Vector3, text_size: float, yaw := 0.0) -> void:
 	var label := Label3D.new()
 	label.position = at
+	label.rotation.y = yaw
 	label.text = caption
 	label.pixel_size = text_size
 	label.font_size = 36
