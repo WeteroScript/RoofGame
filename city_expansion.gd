@@ -22,7 +22,7 @@ func build(target: Node3D) -> void:
 		crossing(junction)
 
 	add_sign("СОВЕТСКИЙ КВАРТАЛ",Vector3(24,2.1,34),0.015)
-	add_sign("ВОКЗАЛ ←   СКВЕР →",Vector3(60,2.5,53),0.014)
+	add_sign("ВОКЗАЛ ←   СКВЕР →",Vector3(69,2.5,53),0.014)
 	district("НОВЫЕ ЖК",Vector3(194,0,-77),Vector2(192,102))
 	for x in [125,191,257]:
 		residential_block(Vector3(x,0,-101),16 + int(x == 191)*5)
@@ -95,8 +95,8 @@ func avenue(first: Vector2, last: Vector2) -> void:
 	var center := (first+last)*0.5
 	var horizontal := is_equal_approx(first.y,last.y)
 	var length := first.distance_to(last)
-	var surface := Vector3(length+10,0.044,10) if horizontal else Vector3(10,0.040,length+10)
-	world._box(Vector3(center.x,0,center.y),surface,"#50555a")
+	var surface := Vector2(length+10,10) if horizontal else Vector2(10,length+10)
+	world._surface(Vector3(center.x,0,center.y),surface,"#50555a",world.Surface.ROAD)
 	var pavement := Vector2(length,3.8) if horizontal else Vector2(3.8,length)
 	var across := Vector3.BACK if horizontal else Vector3.RIGHT
 	var along := Vector3.RIGHT if horizontal else Vector3.BACK
@@ -116,7 +116,7 @@ func crossing(junction: Vector2) -> void:
 			Vector3(3.0,0.016,0.38),"#dcd6c6")
 
 func walkway(at: Vector3, size: Vector2) -> void:
-	world._box(at,Vector3(size.x,0.026,size.y),"#c9bfab")
+	world._surface(at,size,"#c9bfab",world.Surface.PATH)
 
 func civic_square() -> void:
 	var center := Vector3(97,0,85)
@@ -146,15 +146,15 @@ func riverfront() -> void:
 		if x % 2 == 0:
 			world._bench(Vector3(x,0,201),0.0)
 	var span := Vector3(61,-0.17,230)
-	world._box(span,Vector3(16,0.34,48),"#555d62",true)
+	world._box(span,Vector3(16,0.34,44.08),"#555d62",true)
 	for side in [-1,1]:
 		var x: float = 61+side*7.7
-		world._box(Vector3(x,0.49,230),Vector3(0.17,1.0,47),"#4d625e",true)
-		world._box(Vector3(61+side*6.4,0.022,230),Vector3(2.4,0.044,48),"#b9b6a7")
+		world._box(Vector3(x,0.49,230),Vector3(0.17,1.0,43.8),"#4d625e",true)
+		world._box(Vector3(61+side*6.4,0.022,230),Vector3(2.4,0.044,43.8),"#b9b6a7")
 	avenue(Vector2(61,253),Vector2(61,283))
 
 func district(title: String, at: Vector3, size: Vector2) -> void:
-	world._box(at + Vector3.DOWN * 0.02,Vector3(size.x,0.073,size.y),"#b7b6a5")
+	world._surface(at,size,"#b7b6a5",world.Surface.PAVEMENT)
 	add_sign(title, at + Vector3(0,2.8,size.y/2-2), 0.019)
 
 func residential_block(at: Vector3, levels: int) -> void:

@@ -7,6 +7,9 @@ const HOUSES := {
 }
 const Player = preload("res://player.gd")
 
+enum Surface { PAVEMENT, LAWN, CURB, PATH, PLAYGROUND, ROAD, BUILDING }
+
+var _surfaces: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _geometry := {}
 var _primitives := {}
@@ -25,10 +28,11 @@ func _ready() -> void:
 	_plantings()
 	_surroundings()
 	preload("res://city_expansion.gd").new().build(self)
-	_flush_geometry()
 	_add_house(9, Vector3(-36, 0, 0), PI / 2)
 	_add_house(12, Vector3(0, 0, -30), 0)
 	_add_house(16, Vector3(36, 0, 0), -PI / 2)
+	_flush_surfaces()
+	_flush_geometry()
 	var player := Player.new()
 	player.name = "Player"
 	player.position = Vector3(0, 0.12, 33)
@@ -44,6 +48,10 @@ func _add_house(floor_count: int, at: Vector3, yaw: float, house_name := "") -> 
 	house.position = at
 	house.rotation.y = yaw
 	add_child(house)
+	var footprint := Vector2(house.width,16)
+	if absf(sin(yaw)) > 0.5:
+		footprint = Vector2(footprint.y,footprint.x)
+	_surface(at,footprint,"",Surface.BUILDING)
 
 
 func _daylight() -> void:
@@ -156,11 +164,53 @@ func _flush_geometry() -> void:
 	_geometry.clear()
 
 
+func _surface(at: Vector3, size: Vector2, paint: String, layer: Surface) -> void:
+	var center := Vector2(at.x,at.z)
+	_surfaces.append({"rect": Rect2(center-size*0.5,size), "paint": paint, "layer": layer})
+
+func _flush_surfaces() -> void:
+	var covered: Array[Rect2] = []
+	for layer in range(Surface.BUILDING, Surface.PAVEMENT-1, -1):
+		for surface in _surfaces:
+			if surface.layer != layer:
+				continue
+			var rect: Rect2 = surface.rect
+			var visible_parts: Array[Rect2] = [rect]
+			for mask in covered:
+				if not rect.intersects(mask):
+					continue
+				var next_parts: Array[Rect2] = []
+				for part in visible_parts:
+					next_parts.append_array(_subtract_surface(part,mask))
+				visible_parts = next_parts
+				if visible_parts.is_empty():
+					break
+			if not surface.paint.is_empty():
+				for part in visible_parts:
+					var center := part.get_center()
+					_box(Vector3(center.x,0.008,center.y),Vector3(part.size.x,0.025,part.size.y),surface.paint)
+			covered.append(rect)
+	_surfaces.clear()
+
+func _subtract_surface(rect: Rect2, mask: Rect2) -> Array[Rect2]:
+	var cut := rect.intersection(mask)
+	if not cut.has_area():
+		return [rect]
+	var pieces: Array[Rect2] = []
+	for piece in [
+		Rect2(rect.position.x,rect.position.y,rect.size.x,cut.position.y-rect.position.y),
+		Rect2(rect.position.x,cut.end.y,rect.size.x,rect.end.y-cut.end.y),
+		Rect2(rect.position.x,cut.position.y,cut.position.x-rect.position.x,cut.size.y),
+		Rect2(cut.end.x,cut.position.y,rect.end.x-cut.end.x,cut.size.y),
+	]:
+		if piece.has_area():
+			pieces.append(piece)
+	return pieces
+
 func _terrain() -> void:
 	_box(Vector3(75,-0.28,22),Vector3(555,0.5,372),"#85815f",true)
 	_box(Vector3(75,-0.28,277),Vector3(555,0.5,50),"#85815f",true)
-	# Keep the asphalt below the cabin floor when the lift is at street level.
-	_box(Vector3(0, -0.04, -1), Vector3(111, 0.04, 101), "#848580")
+	_surface(Vector3(0,0,-1),Vector2(111,101),"#848580",Surface.PAVEMENT)
 	# Worn light curbs enclose the lawns, with gaps between islands for footpaths.
 	for side in [-1, 1]:
 		_lawn(Vector2(18 * side, -10), Vector2(12, 14))
@@ -168,7 +218,7 @@ func _terrain() -> void:
 		_lawn(Vector2(40 * side, 29), Vector2(21, 14))
 		_lawn(Vector2(38 * side, -31), Vector2(20, 18))
 	_lawn(Vector2(0, 29), Vector2(43, 10))
-	_box(Vector3(0, 0.003, 41), Vector3(111, 0.018, 8), "#50555a")
+	_surface(Vector3(0,0,41),Vector2(111,8),"#50555a",Surface.ROAD)
 	for x in range(-52, 55, 8):
 		_box(Vector3(x, 0.015, 41), Vector3(3.4, 0.018, 0.1), "#d0ccb4")
 	for z in range(38, 45, 1):
@@ -182,10 +232,10 @@ func _terrain() -> void:
 
 func _lawn(center: Vector2, size: Vector2) -> void:
 	var at := Vector3(center.x, 0.028, center.y)
-	_box(at, Vector3(size.x, 0.075, size.y), "#89905e")
+	_surface(at,size,"#89905e",Surface.LAWN)
 	for side in [-1, 1]:
-		_box(at + Vector3(side * size.x * 0.5, 0.012, 0), Vector3(0.17, 0.12, size.y), "#b7b6a5")
-		_box(at + Vector3(0, 0.012, side * size.y * 0.5), Vector3(size.x, 0.12, 0.17), "#b7b6a5")
+		_surface(at+Vector3(side*size.x*0.5,0,0),Vector2(0.17,size.y),"#b7b6a5",Surface.CURB)
+		_surface(at+Vector3(0,0,side*size.y*0.5),Vector2(size.x,0.17),"#b7b6a5",Surface.CURB)
 
 
 func _fence(a: Vector3, b: Vector3) -> void:
@@ -208,7 +258,7 @@ func _fence(a: Vector3, b: Vector3) -> void:
 
 
 func _playground(at := Vector3.ZERO, area := Vector2(16,23)) -> void:
-	_box(at + Vector3(0, 0.019, 0), Vector3(area.x, 0.06, area.y), "#b6a17a")
+	_surface(at,area,"#b6a17a",Surface.PLAYGROUND)
 	# A painted Soviet climbing dome, with staggered polygon rings.
 	var rings := [Vector2(2.4, 0.1), Vector2(2.05, 1.25), Vector2(1.15, 2.28), Vector2(0.12, 2.62)]
 	var hub := at + Vector3(-2.8, 0, -3)
@@ -252,7 +302,7 @@ func _street_furniture() -> void:
 		_box(base + Vector3(0.86, 5.42, 0), Vector3(0.86, 0.16, 0.42), "#4a5355")
 		_box(base + Vector3(0.86, 5.32, 0), Vector3(0.63, 0.07, 0.32), "#e5dcc1")
 	for i in 6:
-		_car(Vector3(-34 + i * 12, 0, 35.6), ["#768a88", "#a87654", "#9c9b82", "#738298", "#aa9474", "#7c8a73"][i])
+		_car(Vector3(-34 + i * 12, 0, 34.6), ["#768a88", "#a87654", "#9c9b82", "#738298", "#aa9474", "#7c8a73"][i])
 
 
 func _bench(at: Vector3, yaw: float) -> void:

@@ -3,7 +3,6 @@ extends Node3D
 const Door = preload("res://door.gd")
 const Lift = preload("res://lift.gd")
 const Hatch = preload("res://roof_hatch.gd")
-const Pickup = preload("res://pickup.gd")
 const STOREY := 3.0
 const RISE := 1.5
 const RUN := 3.9
@@ -33,9 +32,6 @@ func _ready() -> void:
 		_facade(i)
 	_roof(h)
 	_door(Vector3(-0.75, 0, 7.98), 0, false)
-	# Each stairwell has both tools before the locked roof access.
-	_spawn_tool("screwdriver", Vector3(-3.20, 0.80, 6.70))
-	_spawn_tool("lockpick", Vector3(-1.15, 0.80, 6.85))
 	var lift := Lift.new()
 	lift.floors = floors
 	lift.position = Vector3(3, 0, 4)
@@ -284,15 +280,6 @@ func _roof(h: float) -> void:
 		var x := width/2-2.7-k*3.8
 		_box(Vector3(x,h+0.52,-4.2),Vector3(1.3,1.04,1.05),"stripe",true)
 		_box(Vector3(x,h+1.09,-4.2),Vector3(1.55,0.13,1.3),"stone",true)
-
-func _spawn_tool(item_id: String, at: Vector3) -> void:
-	# Small pedestals make the tools easy to spot and aim at on a phone.
-	_box(Vector3(at.x,0.28,at.z),Vector3(0.44,0.55,0.44),"metal",true)
-	var pickup := Pickup.new()
-	pickup.item_id = item_id
-	pickup.position = at
-	add_child(pickup)
-
 
 func _door(pos: Vector3, yaw: float, rooftop: bool) -> void:
 	var door := Door.new()

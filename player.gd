@@ -62,7 +62,8 @@ func _ready() -> void:
 	_camera.position.y = EYE_HEIGHT
 	_camera.current = true
 	_camera.fov = 76.0
-	_camera.near = 0.06
+	_camera.near = 0.11
+	_camera.far = 1400.0
 	add_child(_camera)
 	_sight.target_position = Vector3.FORWARD * REACH
 	_sight.add_exception(self)
