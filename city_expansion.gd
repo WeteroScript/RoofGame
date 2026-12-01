@@ -28,13 +28,19 @@ func build(target: Node3D) -> void:
 	add_sign("ТОРГОВАЯ ПЛОЩАДЬ →",Vector3(58,2.2,-67),0.012)
 
 	add_sign("СОВЕТСКИЙ КВАРТАЛ",Vector3(49,2.1,42),0.015)
-	district("НОВЫЕ ЖК", Vector3(12,0,-207), Vector2(174,49))
+	district("НОВЫЕ ЖК", Vector3(12,0,-227), Vector2(174,89))
 	for x in [-48,12,72]:
-		residential_block(Vector3(x,0,-209), 7 + int(x == 12) * 2)
-		walkway(Vector3(x,0.008,-189),Vector2(3.8,24))
-	for x in [-67,-32,-12,32,52,93]:
-		world._tree(Vector3(x,0,-191),5.0)
-		world._bench(Vector3(x,0,-185),0.0)
+		residential_block(Vector3(x,0,-209),7 + int(x == 12) * 2)
+		residential_block(Vector3(x,0,-255),8)
+		walkway(Vector3(x,0.024,-189),Vector2(3.8,24))
+		walkway(Vector3(x+15,0.026,-227),Vector2(4,77))
+		world._lawn(Vector2(x,-230),Vector2(26,22))
+		world._playground(Vector3(x,0.038,-230))
+	for z in [-244,-219,-191]:
+		walkway(Vector3(12,0.027,z),Vector2(161,3.8))
+		for x in [-67,-32,-12,32,52,93]:
+			world._tree(Vector3(x,0,z-2.5),4.8)
+			world._bench(Vector3(x,0,z+3.2),0.0)
 
 	district("ДЕЛОВОЙ КВАРТАЛ", Vector3(292,0,-12), Vector2(121,110))
 	Skyline.new().build(self)
@@ -48,14 +54,14 @@ func build(target: Node3D) -> void:
 	station()
 
 func neighborhood_blocks() -> void:
-	# Low-rise side streets connect the old courtyard to the western avenue.
-	for x in [-111,-71]:
-		for z in [-78,-39,3]:
-			world._background_block(Vector3(x,0,z),4+int(z == -39),true)
-		walkway(Vector3(x,0.021,-17),Vector2(4,110))
-		for z in [-63,-25,19]:
-			world._tree(Vector3(x+9,0,z),5.4)
-	walkway(Vector3(-89,0.026,22),Vector2(94,4))
+	# Two planted courtyard blocks sit between the old center and the western avenue.
+	for i in 2:
+		var center := Vector3(-98,0,-75+i*65)
+		soviet_court(center,i)
+		walkway(center+Vector3(-18,0.025,30),Vector2(39,3.6))
+		walkway(center+Vector3(0,0.083,23),Vector2(2.7,17))
+		walkway(center+Vector3(26,0.024,0),Vector2(27,3.6))
+	walkway(Vector3(-57,0.027,-34),Vector2(3.8,125))
 	# A long promenade runs along the south of the city.
 	walkway(Vector3(113,0.023,76),Vector2(473,5))
 	for x in range(-96,356,16):
@@ -64,6 +70,23 @@ func neighborhood_blocks() -> void:
 			world._bench(Vector3(x,0,72),PI)
 	for x in [-130,55,225,349]:
 		walkway(Vector3(x,0.025,60),Vector2(4,32))
+
+func soviet_court(center: Vector3, index: int) -> void:
+	world._lawn(Vector2(center.x,center.z),Vector2(67,59))
+	for z in [-22.0,22.0]:
+		for x in [-15.0,15.0]:
+			world._background_block(center+Vector3(x,0,z),5+int(z > 0),true)
+	for direction in [-1,1]:
+		walkway(center+Vector3(0,0.078,direction*15.3),Vector2(62,3.1))
+		for x in [-17,17]:
+			world._tree(center+Vector3(x,0,direction*11.4),5.2)
+			world._bench(center+Vector3(x,0,direction*9.0),0.0 if direction == -1 else PI)
+	walkway(center+Vector3(0,0.079,0),Vector2(3.5,31))
+	walkway(center+Vector3(0,0.081,0),Vector2(63,3.5))
+	world._playground(center+Vector3(9,0.037,-5.5),Vector2(13,17))
+	var height := 9 if index == 0 else 12
+	world._add_house(height,center+Vector3(-23,0,0),PI/2,"CourtyardHouse%d" % (index+1))
+	add_sign("ДВОР %d" % (index+1),center+Vector3(0,1.9,14),0.012)
 
 func avenue(first: Vector2, last: Vector2) -> void:
 	var center := (first+last)*0.5

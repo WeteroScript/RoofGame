@@ -36,9 +36,11 @@ func _ready() -> void:
 	add_child(player)
 
 
-func _add_house(floor_count: int, at: Vector3, yaw: float) -> void:
+func _add_house(floor_count: int, at: Vector3, yaw: float, house_name := "") -> void:
 	var scene: PackedScene = HOUSES[floor_count]
 	var house := scene.instantiate() as Node3D
+	if not house_name.is_empty():
+		house.name = house_name
 	house.position = at
 	house.rotation.y = yaw
 	add_child(house)
@@ -204,11 +206,11 @@ func _fence(a: Vector3, b: Vector3) -> void:
 	_obstacles.add_child(fence_collision)
 
 
-func _playground() -> void:
-	_box(Vector3(0, 0.019, 0), Vector3(16, 0.06, 23), "#b6a17a")
+func _playground(at := Vector3.ZERO, area := Vector2(16,23)) -> void:
+	_box(at + Vector3(0, 0.019, 0), Vector3(area.x, 0.06, area.y), "#b6a17a")
 	# A painted Soviet climbing dome, with staggered polygon rings.
 	var rings := [Vector2(2.4, 0.1), Vector2(2.05, 1.25), Vector2(1.15, 2.28), Vector2(0.12, 2.62)]
-	var hub := Vector3(-2.8, 0, -3)
+	var hub := at + Vector3(-2.8, 0, -3)
 	for level in rings.size() - 1:
 		for i in 8:
 			var angle := i * TAU / 8 + level * TAU / 16
@@ -222,17 +224,17 @@ func _playground() -> void:
 	# Paired A-frames, steel crossbar and rubber swing seats.
 	for x in [1.0, 6.2]:
 		for z in [2.8, 5.8]:
-			_rod(Vector3(x, 0, z), Vector3(x, 3, 4.3), 0.072, "#578984")
-	_rod(Vector3(0.85, 3, 4.3), Vector3(6.35, 3, 4.3), 0.085, "#ca994b")
+			_rod(at + Vector3(x, 0, z), at + Vector3(x, 3, 4.3), 0.072, "#578984")
+	_rod(at + Vector3(0.85, 3, 4.3), at + Vector3(6.35, 3, 4.3), 0.085, "#ca994b")
 	for x in [2.4, 4.8]:
 		for dx in [-0.32, 0.32]:
-			_rod(Vector3(x + dx, 0.57, 4.25), Vector3(x + dx, 2.95, 4.3), 0.015, "#535a55")
-		_box(Vector3(x, 0.55, 4.25), Vector3(0.77, 0.11, 0.38), "#705249", true)
+			_rod(at + Vector3(x + dx, 0.57, 4.25), at + Vector3(x + dx, 2.95, 4.3), 0.015, "#535a55")
+		_box(at + Vector3(x, 0.55, 4.25), Vector3(0.77, 0.11, 0.38), "#705249", true)
 	for z in [4.0, 7.5]:
-		_box(Vector3(-4.4, 0.17, z), Vector3(4, 0.29, 0.17), "#be9762", true)
+		_box(at + Vector3(-4.4, 0.17, z), Vector3(4, 0.29, 0.17), "#be9762", true)
 	for x in [-6.4, -2.4]:
-		_box(Vector3(x, 0.17, 5.75), Vector3(0.17, 0.29, 3.65), "#698780", true)
-	_box(Vector3(-4.4, 0.065, 5.75), Vector3(3.8, 0.09, 3.38), "#d9bd88")
+		_box(at + Vector3(x, 0.17, 5.75), Vector3(0.17, 0.29, 3.65), "#698780", true)
+	_box(at + Vector3(-4.4, 0.065, 5.75), Vector3(3.8, 0.09, 3.38), "#d9bd88")
 
 
 func _street_furniture() -> void:
