@@ -20,6 +20,10 @@ var _ride_rope := false
 var _ride_load := 0.0
 var _ride_wind: AudioStreamPlayer
 var _ride_phase := 0.0
+var _ride_gust := 0.0
+var _ride_gust_target := 0.0
+var _ride_gust_timer := 0.0
+var _injury_phase := 0.0
 var _train_menu: Control
 var _clock_label := Label.new()
 var _ride_panel := VBoxContainer.new()
@@ -169,7 +173,7 @@ func toggle_camera() -> void:
 
 func _update_camera() -> void:
 	var pivot := Vector3(0,EYE_HEIGHT+sin(_stride)*_bob,0)
-	_camera.rotation.x = _pitch
+	_camera.rotation.x = _pitch + (sin(_injury_phase*2.7)*0.012 if _injury_level==3 else 0.0)
 	if not _third_person:
 		_camera.position = pivot
 		_avatar.hide()
@@ -755,8 +759,11 @@ func _board_train(train: Node3D, zone: int) -> void:
 	ride_train = train
 	# These positions represent fictional game-only attachment zones on the
 	# stylized model. They are selected through the stopped-train menu.
-	_ride_offset = Vector3(float([-36.0,36.0,-12.0,12.0][zone]),3.68,0)
+	_ride_offset = Vector3(float([-36.0,36.0,0.0,12.0][zone]),3.68,0)
 	_ride_phase = 0.0
+	_ride_gust = 0.0
+	_ride_gust_target = 0.0
+	_ride_gust_timer = 0.0
 	_ride_load = 0.0
 	_ride_rope = false
 	_has_clear_position = false
@@ -787,7 +794,12 @@ func _update_ride(delta: float) -> void:
 	_jump_queued = false
 	var moving: bool = not ride_train.stopped
 	# Deliberately fictional balance meter, not a physical air-force model.
-	var demand: float = (ride_train.speed/ride_train.TOP_SPEED)*(82.0 + (sin(_ride_phase*1.7)+1.0)*12.0 + maxf(0.0,sin(_ride_phase*0.43))*8.0)
+	_ride_gust_timer -= delta
+	if _ride_gust_timer <= 0.0:
+		_ride_gust_timer = randf_range(5.0,10.0)
+		_ride_gust_target = randf_range(19.0,36.0) if randf()<0.22 else randf_range(0.0,11.0)
+	_ride_gust = move_toward(_ride_gust,_ride_gust_target,delta*8.0)
+	var demand: float = (ride_train.speed/ride_train.TOP_SPEED)*(71.0+_ride_gust+sin(_ride_phase*1.7)*3.0)
 	if _ride_rope:
 		demand -= 9.0
 	_ride_load = move_toward(_ride_load,clampf(demand,0.0,100.0) if moving else 0.0,delta*34.0)
@@ -816,7 +828,8 @@ func _update_ride(delta: float) -> void:
 	if _touch_controls != null:
 		_touch_controls.set_action_available(can_use)
 	_use_queued = false
-	_avatar.update_motion(delta,0.0,false,true,true)
+	_avatar.play_action("Ride",0.2)
+	_avatar.update_motion(delta,0.0,false,true)
 	_update_camera()
 	if _ride_load>90.0:
 		var motion := Vector3(ride_train.direction*minf(ride_train.speed,10.0),0,-5.0)
@@ -838,6 +851,7 @@ func _apply_injury(level: int) -> void:
 func _apply_impact(speed: float) -> void:
 	var level := 1 if speed<11.0 else (2 if speed<16.0 else 3)
 	_apply_injury(level)
+	_blood_mark(global_position)
 	if level>=2:
 		_start_ragdoll(global_position,Vector3(velocity.x,0,velocity.z))
 
@@ -879,6 +893,7 @@ func _update_ragdoll(delta: float) -> void:
 	if not hit.is_empty():
 		var landing: Vector3 = hit["position"]
 		global_position = landing+Vector3.UP*0.08
+		_blood_mark(landing)
 	else:
 		global_transform = _spawn
 	if _inside_solid(global_position):
@@ -905,6 +920,7 @@ func _update_status(delta: float) -> void:
 	_injury_label.visible = _injury_level>0 and _lock_game == null and not _inventory_open and not is_instance_valid(_train_menu)
 	_injury_tint.visible = _injury_label.visible
 	_injury_tint.color.a = 0.045*_injury_level
+	_injury_phase += delta
 	if _injury_level>0:
 		var labels := ["","Ушиб","Травма","Тяжёлая травма · сотрясение"]
 		_injury_label.text = "%s · %d:%02d" % [labels[_injury_level],ceili(_injury_left)/60,ceili(_injury_left)%60]
@@ -925,3 +941,20 @@ func _stop_ride_wind() -> void:
 	if is_instance_valid(_ride_wind):
 		_ride_wind.queue_free()
 		_ride_wind = null
+
+
+func _blood_mark(at: Vector3) -> void:
+	# Small non-graphic stylized impact marks, automatically cleared.
+	var mark := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.16
+	mesh.height = 0.32
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	mark.mesh = mesh
+	mark.material_override = Materials.surface("plain",Color("#772e34"),false)
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(mark)
+	mark.global_position = at+Vector3.UP*0.025
+	mark.scale = Vector3(1.0+_injury_level*0.35,0.05,0.8)
+	get_tree().create_timer(maxf(1.0,_injury_left)).timeout.connect(mark.queue_free)
