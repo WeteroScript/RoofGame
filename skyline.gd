@@ -332,6 +332,7 @@ func stair_headhouse(y: float, height: float) -> void:
 	part(Vector3(-2.7,height+2.88,-1.30),Vector3(1.44,0.16,5.44),MEMBRANE,true)
 	var exit := Door.new()
 	exit.roof = true
+	exit.lock_profile = "office"
 	exit.position = place(Vector3(-2.7,height,1.35))+Vector3.LEFT*0.75
 	world.add_child(exit)
 	city.add_sign("ВЫХОД НА КРОВЛЮ",place(Vector3(-2.7,height+2.48,1.29)),0.007,PI)
