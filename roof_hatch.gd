@@ -1,6 +1,7 @@
 extends StaticBody3D
 
 const GameAudio = preload("res://game_audio.gd")
+const Materials = preload("res://surface_materials.gd")
 
 # Origin is the centre of the clear opening at roof level.
 var opened := false
@@ -42,10 +43,8 @@ func _ready() -> void:
 func _part(parent: Node3D, at: Vector3, dimensions: Vector3, tint: String) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = dimensions
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(tint)
-	material.metallic = 0.45
-	material.roughness = 0.62
+	var family := "painted" if tint in ["#4c5653","#656d69","#566962","#333b37"] else "metal"
+	var material := Materials.surface(family,Color(tint),false)
 	mesh.material = material
 	var item := MeshInstance3D.new()
 	item.mesh = mesh
