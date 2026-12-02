@@ -2,6 +2,10 @@ extends RefCounted
 
 const Lift = preload("res://lift.gd")
 const Door = preload("res://door.gd")
+const Materials = preload("res://surface_materials.gd")
+const TREAD := "#9da5a9"
+const UPHOLSTERY := "#987c68"
+const SERVICE_PAVER := "#b0b3b0"
 const WIDTH := 22.0
 const DEPTH := 19.0
 const STOREY := 3.05
@@ -31,6 +35,14 @@ func build(expansion: RefCounted, at: Vector3, levels: int, number: int) -> void
 	city = expansion
 	world = city.world
 	origin = at
+	world._materials[LIGHT] = Materials.surface("plaster",Color("#e9e4dc"))
+	world._materials[BRICK] = Materials.surface("brick",Color("#b57860"))
+	world._materials[BASE] = Materials.surface("concrete",Color("#60676b"))
+	world._materials[LINER] = Materials.surface("plaster",Color("#e2dbd1"))
+	world._materials[TILE] = Materials.surface("porcelain",Color("#a3a4a0"))
+	world._materials[TREAD] = Materials.surface("terrazzo",Color(TREAD))
+	world._materials[UPHOLSTERY] = Materials.surface("fabric",Color(UPHOLSTERY))
+	world._materials[SERVICE_PAVER] = Materials.surface("concrete",Color(SERVICE_PAVER))
 	var height := levels * STOREY
 	var brick_top := STOREY * floorf(levels * 0.63)
 	world._surface(at,Vector2(WIDTH,DEPTH),"",world.Surface.BUILDING)
@@ -77,11 +89,7 @@ func glazed_shaft(at: Vector3, side: int, levels: int, variant: int, yaw := 0.0)
 func lobby(number: int) -> void:
 	const PANE := "#9daeb4"
 	if not world._materials.has(PANE):
-		var glass := StandardMaterial3D.new()
-		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		glass.albedo_color = Color(0.55,0.69,0.75,0.32)
-		glass.roughness = 0.25
-		world._materials[PANE] = glass
+		world._materials[PANE] = Materials.glazing(Color(0.65,0.78,0.84,0.25))
 	# Leave the shaft clear of both the lobby slab and its tile joints.
 	lobby_floor(-WIDTH/2,0.8,-DEPTH/2,DEPTH/2)
 	lobby_floor(3.4,WIDTH/2,-DEPTH/2,DEPTH/2)
@@ -132,8 +140,8 @@ func lobby(number: int) -> void:
 		box(Vector3(x,4.10,-6.8),Vector3(4.0,0.065,0.20),LINER)
 		box(Vector3(x,4.05,-6.8),Vector3(3.68,0.042,0.085),WARM_LIGHT)
 	for z in [-2.5,2.1]:
-		box(Vector3(5.9,0.34,z),Vector3(2.7,0.68,1.02),BRICK,true)
-		box(Vector3(5.9,0.73,z-0.38),Vector3(2.7,0.42,0.28),BRICK,true)
+		box(Vector3(5.9,0.34,z),Vector3(2.7,0.68,1.02),UPHOLSTERY,true)
+		box(Vector3(5.9,0.73,z-0.38),Vector3(2.7,0.42,0.28),UPHOLSTERY,true)
 	var light := OmniLight3D.new()
 	light.position = origin+Vector3(0,4,-1)
 	light.light_color = Color(WARM_LIGHT)
@@ -226,13 +234,13 @@ func flight(x: float, y: float, start_z: float, end_z: float) -> void:
 	for step in count:
 		var top := y+rise*(step+1)/count
 		var z := start_z+run*(step+0.5)/count
-		box(Vector3(x,top-0.09,z),Vector3(1.8,0.18,absf(run)/count),TILE)
+		box(Vector3(x,top-0.09,z),Vector3(1.8,0.18,absf(run)/count),TREAD)
 		box(Vector3(x,top+0.008,z-signf(run)*0.20),Vector3(1.8,0.016,0.06),LIGHT)
 	# Smooth collision ramp below the visual treads, as in the older houses.
 	var axes := Basis(Vector3.RIGHT,-atan2(rise,run) if run>0 else atan2(rise,-run))
 	var center := Vector3(x,y+rise/2,(start_z+end_z)/2)-axes.y*0.10
 	var length := sqrt(rise*rise+run*run)
-	world._instance("box",TILE,origin+center-axes.y*0.13,Vector3(1.79,0.20,length),axes)
+	world._instance("box",TREAD,origin+center-axes.y*0.13,Vector3(1.79,0.20,length),axes)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.8,0.20,length)
 	var collision := CollisionShape3D.new()
@@ -260,12 +268,7 @@ func flight(x: float, y: float, start_z: float, end_z: float) -> void:
 
 func roof(height: float) -> void:
 	if not world._materials.has(ROOF):
-		var membrane := StandardMaterial3D.new()
-		membrane.albedo_color = Color(ROOF)
-		membrane.albedo_texture = preload("res://textures/bitumen.jpg")
-		membrane.uv1_scale = Vector3(12,10,1)
-		membrane.roughness = 0.96
-		world._materials[ROOF] = membrane
+		world._materials[ROOF] = Materials.surface("membrane",Color("#5a6167"))
 	# Split the roof slab around the staircase, never across its opening.
 	for span in [Vector2(-WIDTH/2,-CORE_HALF),Vector2(-0.5,WIDTH/2)]:
 		box(Vector3((span.x+span.y)/2,height-0.10,0),Vector3(span.y-span.x,0.20,DEPTH),ROOF,true)
@@ -302,9 +305,9 @@ func roof(height: float) -> void:
 	for x in range(-9,11,2):
 		box(Vector3(x,height+0.005,5.5),Vector3(0.035,0.012,7.4),"#353b40")
 	for i in 12:
-		box(Vector3(-5.3+i*0.78,height+0.035,3.2),Vector3(0.74,0.07,1.15),TILE)
+		box(Vector3(-5.3+i*0.78,height+0.035,3.2),Vector3(0.74,0.07,1.15),SERVICE_PAVER)
 	for i in 7:
-		box(Vector3(4.1,height+0.035,2.3-i*0.78),Vector3(1.15,0.07,0.74),TILE)
+		box(Vector3(4.1,height+0.035,2.3-i*0.78),Vector3(1.15,0.07,0.74),SERVICE_PAVER)
 	# Lift overrun, ventilation housings, louvers, and drain grates.
 	box(Vector3(2.1,height+0.98,-2.0),Vector3(3.0,1.96,2.9),BASE,true)
 	box(Vector3(2.1,height+2.02,-2.0),Vector3(3.24,0.12,3.14),ROOF)
