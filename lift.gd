@@ -3,6 +3,8 @@ extends Node3D
 
 const LiftButton = preload("res://lift_button.gd")
 const GameAudio = preload("res://game_audio.gd")
+const Materials = preload("res://surface_materials.gd")
+var decor_style := "panel"
 const DOOR_WIDTH := 1.46
 const TRAVEL_SPEED := 1.65
 const ACCELERATION := 1.15
@@ -328,10 +330,26 @@ func _solid(parent: PhysicsBody3D, at: Vector3, dimensions: Vector3, tint: Strin
 
 func _mesh(parent: Node3D, at: Vector3, dimensions: Vector3, tint: String) -> MeshInstance3D:
     if not _materials.has(tint):
-        var material := StandardMaterial3D.new()
-        material.albedo_color = Color(tint)
-        material.roughness = 0.76
-        _materials[tint] = material
+        var family := "painted"
+        var shade := Color(tint)
+        match tint:
+            "4e5654":
+                family = "concrete"
+            "667870","717a79","455e55","75796d","5c635c","79857a","96998f","888b82":
+                family = "metal"
+                if decor_style != "panel":
+                    shade = Color("#a4b0b3") if tint in ["455e55","79857a"] else Color("#818e94")
+            "514c43":
+                family = "rubber" if decor_style == "panel" else "porcelain"
+                shade = Color("#716b61") if decor_style == "panel" else Color("#969b9c")
+            "a2957e","a99d84":
+                family = "wood" if decor_style == "panel" else "metal"
+                shade = Color("#b2a68e") if decor_style == "panel" else Color("#b7c1c5")
+            "fff1ca":
+                family = "light"
+            "202c28","20332e":
+                family = "plain"
+        _materials[tint] = Materials.surface(family,shade,false)
     var box := BoxMesh.new()
     box.size = dimensions
     var item := MeshInstance3D.new()
