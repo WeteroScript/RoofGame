@@ -24,7 +24,11 @@ var _ride_gust := 0.0
 var _ride_gust_target := 0.0
 var _ride_gust_timer := 0.0
 var _injury_phase := 0.0
-var _train_menu: Control
+var _train_access: Node3D
+var _access_stage := 0
+var _access_start := Vector3.ZERO
+var _ride_zone := 0
+var _holding := false
 var _clock_label := Label.new()
 var _ride_panel := VBoxContainer.new()
 var _speed_label := Label.new()
@@ -94,6 +98,7 @@ func _ready() -> void:
 		_bind("roof_run", [KEY_SHIFT])
 		_bind("roof_jump", [KEY_SPACE])
 		_bind("roof_use", [KEY_E])
+		_bind("roof_hold", [KEY_F])
 
 	var capsule := CapsuleShape3D.new()
 	capsule.height = 1.78
@@ -162,7 +167,7 @@ func rotate_view(screen_delta: Vector2) -> void:
 
 
 func toggle_camera() -> void:
-	if _inventory_open or _lock_game != null or _climbing or is_instance_valid(_train_menu) or is_instance_valid(_ragdoll):
+	if _inventory_open or _lock_game != null or _climbing or is_instance_valid(_train_access) or is_instance_valid(_ragdoll):
 		return
 	_third_person = not _third_person
 	_avatar.rotation.y = 0.0
@@ -247,7 +252,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _inventory_open or _lock_game != null or _climbing or is_instance_valid(_train_menu) or is_instance_valid(_ragdoll) or OS.has_feature("mobile"):
+	if _inventory_open or _lock_game != null or _climbing or is_instance_valid(_ragdoll) or OS.has_feature("mobile"):
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_looking = false
@@ -270,19 +275,22 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_status(delta)
-	_camera_button.visible = not _inventory_open and _lock_game == null and not _climbing and not is_instance_valid(_train_menu) and not is_instance_valid(_ragdoll)
+	_camera_button.visible = not _inventory_open and _lock_game == null and not _climbing and not is_instance_valid(_train_access) and not is_instance_valid(_ragdoll)
 	if is_instance_valid(_ragdoll):
 		_update_ragdoll(delta)
 		return
 	if is_instance_valid(ride_train):
 		_update_ride(delta)
 		return
-	if is_instance_valid(_train_menu):
-		return
 	if _climbing:
 		_avatar.rotation.y = atan2(-_climb_facing.x,-_climb_facing.z)-rotation.y
 		_avatar.update_motion(delta,0.0,false,false,true)
+		if is_instance_valid(_train_access) and _access_stage in [1,4]:
+			_train_access.call("set_platform_height",global_position.y)
 		_update_camera()
+		return
+	if is_instance_valid(_train_access):
+		_update_train_access()
 		return
 	var captured := _looking and _lock_game == null and not _inventory_open
 	var stick := Vector2.ZERO
@@ -542,7 +550,7 @@ func acquire_item(item_id: String) -> void:
 
 
 func toggle_inventory() -> void:
-	if _lock_game != null or _climbing or is_instance_valid(_train_menu) or is_instance_valid(_ragdoll) or not is_instance_valid(_inventory_hud):
+	if _lock_game != null or _climbing or is_instance_valid(_train_access) or is_instance_valid(_ragdoll) or not is_instance_valid(_inventory_hud):
 		return
 	_inventory_open = not _inventory_open
 	GameAudio.play_ui(self, "click")
@@ -659,7 +667,7 @@ func _update_gestures(delta: float) -> void:
 
 
 func play_lock(stage: int, complete: Callable) -> void:
-	if _lock_game != null or _inventory_open or is_instance_valid(ride_train) or is_instance_valid(_train_menu):
+	if _lock_game != null or _inventory_open or is_instance_valid(ride_train) or is_instance_valid(_train_access):
 		return
 	var game := preload("res://lock_game.gd").new()
 	game.stage = stage
@@ -685,7 +693,7 @@ func play_lock(stage: int, complete: Callable) -> void:
 			complete.call()
 	, CONNECT_ONE_SHOT)
 
-func climb(points: Array[Vector3], facing := Vector3.FORWARD) -> void:
+func climb(points: Array[Vector3], facing := Vector3.FORWARD, complete := Callable()) -> void:
 	if _climbing:
 		return
 	_climbing = true
@@ -706,92 +714,147 @@ func climb(points: Array[Vector3], facing := Vector3.FORWARD) -> void:
 		_jump_queued = false
 		_use_queued = false
 		_climbing = false
-		_tool_view.visible = not _third_person and not selected_item.is_empty())
+		_tool_view.visible = not _third_person and not selected_item.is_empty()
+		if complete.is_valid():
+			complete.call())
 
 
-func open_train_menu(train: Node3D) -> void:
-	if not train.stopped or is_instance_valid(_train_menu) or is_instance_valid(ride_train) or _inventory_open or _lock_game != null or _climbing or is_instance_valid(_ragdoll):
+func _access_path_clear(points: Array[Vector3]) -> bool:
+	var pose := global_transform
+	for point in points:
+		var motion := point-pose.origin
+		if motion.length()>0.001 and test_move(pose,motion):
+			return false
+		pose.origin = point
+	return true
+
+func begin_train_access(device: Node3D) -> void:
+	if not is_instance_valid(device) or not device.available() or is_instance_valid(_train_access) or is_instance_valid(ride_train) or _inventory_open or _lock_game!=null or _climbing or is_instance_valid(_ragdoll):
 		return
-	_train_menu = ColorRect.new()
-	_train_menu.color = Color("#101c25f5")
-	_inventory_hud.get_parent().add_child(_train_menu)
-	_train_menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	_train_menu.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var column := VBoxContainer.new()
-	column.custom_minimum_size.x = 480
-	center.add_child(column)
-	var label := Label.new()
-	label.text = "САПСАН · ВЫМЫШЛЕННЫЕ ИГРОВЫЕ ЗОНЫ"
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(label)
-	var labels := ["Головной вагон","Задний вагон","Межвагонная секция","Верхняя зона"]
-	for i in labels.size():
-		var button := Button.new()
-		button.text = labels[i]
-		button.custom_minimum_size.y = 56
-		column.add_child(button)
-		button.pressed.connect(_board_train.bind(train,i))
-	var cancel := Button.new()
-	cancel.text = "Отмена"
-	cancel.custom_minimum_size.y = 48
-	column.add_child(cancel)
-	cancel.pressed.connect(_close_train_menu)
-	_inventory_hud.hide()
+	if global_position.distance_to(device.global_position)>REACH:
+		return
+	var base: Vector3 = device.global_position
+	base.y = maxf(base.y,global_position.y)+0.04
+	var high := base
+	high.y = device.train.global_position.y+3.72
+	var points: Array[Vector3] = [base,high]
+	if not _access_path_clear(points):
+		_hint.text = "Игровой подъёмник: освободите проход"
+		return
+	_train_access = device
+	_access_start = global_position
+	_access_stage = 1
+	_hint.text = "Игровой подъём"
 	if _touch_controls != null:
-		_touch_controls.reset_controls()
-		_touch_controls.set_process_input(false)
-		_touch_controls.hide()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_touch_controls.set_action_available(false)
+	climb(points,Vector3.BACK,func():
+		_access_stage = 2
+		_tool_view.hide())
+
+func _update_train_access() -> void:
+	if _access_stage!=2:
+		return
+	_hint.text = "Перейти в игровую зону · прыжок: отмена"
+	if _touch_controls != null:
+		_touch_controls.set_action_available(true)
+	_update_camera()
 	velocity = Vector3.ZERO
-
-func _close_train_menu() -> void:
-	if not is_instance_valid(_train_menu):
+	if _jump_queued:
+		_jump_queued = false
+		_use_queued = false
+		_return_from_access()
 		return
-	_train_menu.queue_free()
-	_train_menu = null
-	_inventory_hud.show()
+	if not _use_queued:
+		return
+	_use_queued = false
+	var device := _train_access
+	if not device.available():
+		_return_from_access()
+		return
+	var train: Node3D = device.train
+	var target := Vector3(device.global_position.x,global_position.y,train.global_position.z)
+	var points: Array[Vector3] = [target]
+	if not _access_path_clear(points):
+		_hint.text = "Игровой переход заблокирован"
+		return
+	_access_stage = 3
 	if _touch_controls != null:
-		_touch_controls.set_process_input(true)
-		_touch_controls.show()
-	else:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_touch_controls.set_action_available(false)
+	climb(points,Vector3.BACK,func():
+		_finish_train_access(train,device))
 
-func _board_train(train: Node3D, zone: int) -> void:
-	_close_train_menu()
-	if not is_instance_valid(train) or not train.stopped:
+func _return_from_access() -> void:
+	var device := _train_access
+	var base: Vector3 = device.global_position
+	base.y = maxf(base.y,_access_start.y)+0.04
+	var points: Array[Vector3] = [base,_access_start]
+	if not _access_path_clear(points):
+		_hint.text = "Игровой спуск заблокирован"
 		return
+	_access_stage = 4
+	if _touch_controls!=null:
+		_touch_controls.set_action_available(false)
+	climb(points,Vector3.FORWARD,func():
+		_clear_train_access())
+
+func _clear_train_access() -> void:
+	if is_instance_valid(_train_access):
+		_train_access.call("reset_platform")
+	_train_access = null
+	_access_stage = 0
+	_hint.text = ""
+	_has_clear_position = false
+
+func _finish_train_access(train: Node3D, device: Node3D) -> void:
+	# The player has traversed the game-only animated access device.
+	# Preserve the actual final position as the local ride offset.
 	ride_train = train
-	# These positions represent fictional game-only attachment zones on the
-	# stylized model. They are selected through the stopped-train menu.
-	_ride_offset = Vector3(float([-36.0,36.0,0.0,12.0][zone]),3.68,0)
+	_ride_zone = device.zone
+	_ride_offset = train.to_local(global_position)
+	_clear_train_access()
 	_ride_phase = 0.0
 	_ride_gust = 0.0
 	_ride_gust_target = 0.0
 	_ride_gust_timer = 0.0
 	_ride_load = 0.0
 	_ride_rope = false
-	_has_clear_position = false
+	_holding = false
 	_stuck_time = 0.0
-	global_position = train.to_global(_ride_offset)
 	velocity = Vector3.ZERO
 	_avatar.play_action("Reach",0.48)
 	_tool_view.hide()
 	GameAudio.play_ui(self,"equip")
 
 func leave_train() -> void:
-	if not is_instance_valid(ride_train) or not ride_train.stopped:
+	if not is_instance_valid(ride_train) or not ride_train.stopped or _climbing:
 		return
-	var x := clampf(global_position.x,ride_train.global_position.x-46,ride_train.global_position.x+46)
-	global_position = Vector3(x,0.28,152.4)
+	var device: Node3D
+	for node in get_tree().get_nodes_in_group("train_access"):
+		if node.train==ride_train and node.zone==_ride_zone and node.available():
+			device = node
+			break
+	if not is_instance_valid(device):
+		return
+	var high: Vector3 = device.global_position
+	high.y = global_position.y
+	var base: Vector3 = device.global_position
+	base.y += 0.04
+	var points: Array[Vector3] = [high,base]
+	if not _access_path_clear(points):
+		_hint.text = "Игровой спуск заблокирован"
+		return
+	_train_access = device
+	_access_stage = 4
 	ride_train = null
 	_ride_rope = false
+	_holding = false
 	_ride_panel.hide()
 	_stop_ride_wind()
-	_tool_view.visible = not _third_person and not selected_item.is_empty()
-	velocity = Vector3.ZERO
-	_has_clear_position = false
+	if _touch_controls != null:
+		_touch_controls.set_hold_available(false)
+		_touch_controls.set_action_available(false)
+	climb(points,Vector3.FORWARD,func():
+		_clear_train_access())
 
 func _update_ride(delta: float) -> void:
 	_ride_phase += delta
@@ -799,6 +862,9 @@ func _update_ride(delta: float) -> void:
 	velocity = Vector3.ZERO
 	_jump_queued = false
 	var moving: bool = not ride_train.stopped
+	if _touch_controls != null:
+		_touch_controls.set_hold_available(moving and not _inventory_open)
+	_holding = moving and not _inventory_open and (_touch_controls.holding if _touch_controls!=null else Input.is_action_pressed("roof_hold"))
 	# Deliberately fictional balance meter, not a physical air-force model.
 	_ride_gust_timer -= delta
 	if _ride_gust_timer <= 0.0:
@@ -806,13 +872,15 @@ func _update_ride(delta: float) -> void:
 		_ride_gust_target = randf_range(19.0,36.0) if randf()<0.22 else randf_range(0.0,11.0)
 	_ride_gust = move_toward(_ride_gust,_ride_gust_target,delta*8.0)
 	var demand: float = (ride_train.speed/ride_train.TOP_SPEED)*(71.0+_ride_gust+sin(_ride_phase*1.7)*3.0)
+	if not _holding:
+		demand += 14.0*(float(ride_train.speed)/float(ride_train.TOP_SPEED))
 	if _ride_rope:
 		demand -= 9.0
 	_ride_load = move_toward(_ride_load,clampf(demand,0.0,100.0) if moving else 0.0,delta*34.0)
 	_ride_panel.visible = moving and not _inventory_open
 	_update_ride_wind(moving,float(ride_train.speed))
 	_speed_label.text = "%d км/ч" % roundi(ride_train.speed*3.6)
-	_load_label.text = "Сопротивление воздуха: %d %%  %s" % [roundi(_ride_load),"· верёвка" if _ride_rope else ""]
+	_load_label.text = "Сопротивление воздуха: %d %%  %s\n%s" % [roundi(_ride_load),"· верёвка" if _ride_rope else "","Удержание" if _holding else "ДЕРЖАТЬСЯ · F" if not OS.has_feature("mobile") else "Держитесь!"]
 	_load_bar.value = _ride_load
 	_load_fill.bg_color = Color("#e45c56") if _ride_load>85.0 else (Color("#e6b96b") if _ride_load>70.0 else Color("#6de1b0"))
 	_hint.text = ""
@@ -835,7 +903,7 @@ func _update_ride(delta: float) -> void:
 	if _touch_controls != null:
 		_touch_controls.set_action_available(can_use)
 	_use_queued = false
-	_avatar.play_action("Ride",0.2)
+	_avatar.play_action("Ride" if _holding else "Idle",0.2)
 	_avatar.update_motion(delta,0.0,false,true)
 	_update_camera()
 	if _ride_load>90.0:
@@ -843,6 +911,9 @@ func _update_ride(delta: float) -> void:
 		var origin := global_position
 		ride_train = null
 		_ride_rope = false
+		_holding = false
+		if _touch_controls!=null:
+			_touch_controls.set_hold_available(false)
 		_ride_panel.hide()
 		_stop_ride_wind()
 		_apply_injury(3)
@@ -879,6 +950,7 @@ func _start_ragdoll(at: Vector3, motion: Vector3) -> void:
 	if _touch_controls != null:
 		_touch_controls.reset_controls()
 		_touch_controls.set_action_available(false)
+		_touch_controls.set_hold_available(false)
 	velocity = Vector3.ZERO
 
 func _update_ragdoll(delta: float) -> void:
@@ -920,11 +992,11 @@ func _update_status(delta: float) -> void:
 	var clock := get_tree().get_first_node_in_group("game_clock")
 	if clock!=null:
 		_clock_label.text = clock.format_time(clock.minutes)
-	_clock_label.visible = _lock_game == null and not _inventory_open and not is_instance_valid(_train_menu)
+	_clock_label.visible = _lock_game == null and not _inventory_open and not is_instance_valid(_train_access)
 	_injury_left = maxf(0.0,_injury_left-delta)
 	if _injury_left<=0.0:
 		_injury_level = 0
-	_injury_label.visible = _injury_level>0 and _lock_game == null and not _inventory_open and not is_instance_valid(_train_menu)
+	_injury_label.visible = _injury_level>0 and _lock_game == null and not _inventory_open and not is_instance_valid(_train_access)
 	_injury_tint.visible = _injury_label.visible
 	_injury_tint.color.a = 0.045*_injury_level
 	_injury_phase += delta
