@@ -29,6 +29,10 @@ var _ride_gust_target := 0.0
 var _ride_gust_timer := 0.0
 var _injury_phase := 0.0
 var _holding := false
+var _grip_target: Node3D
+var _hold_queued := false
+var _sheltered := false
+var _fatigue := 0.0
 var _clock_label := Label.new()
 var _ride_panel := VBoxContainer.new()
 var _speed_label := Label.new()
@@ -239,6 +243,9 @@ func press_jump() -> void:
 func press_use() -> void:
 	_use_queued = true
 
+func press_hold() -> void:
+	_hold_queued = true
+
 
 func _input(event: InputEvent) -> void:
 	if OS.has_feature("mobile") or not (event is InputEventKey) or not event.pressed or event.echo:
@@ -276,6 +283,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		press_jump()
 	elif event.is_action_pressed("roof_use"):
 		press_use()
+	elif event.is_action_pressed("roof_hold"):
+		press_hold()
 
 
 func _physics_process(delta: float) -> void:
@@ -373,6 +382,7 @@ func _physics_process(delta: float) -> void:
 		_camera.rotation.x = 0.0
 	_update_camera()
 	_aim_sight()
+	_update_grip_input(captured)
 	_update_interaction(captured)
 
 
@@ -458,6 +468,11 @@ func _update_interaction(captured: bool) -> void:
 			_avatar.play_action("Reach",0.48)
 			_reach_motion = 0.48
 			hit.call("interact", self)
+	if captured and is_instance_valid(ride_train):
+		if _holding:
+			_hint.text = "Держитесь · повторное нажатие: отпустить"
+		elif is_instance_valid(ride_train.find_game_grip(_camera.global_position,-_camera.global_transform.basis.z,global_position+Vector3.UP*_eye_height()*0.55)):
+			_hint.text = "Игровая рукоятка · ДЕРЖАТЬСЯ"
 	_use_queued = false
 	if _touch_controls != null:
 		_touch_controls.set_action_available(usable)
@@ -797,7 +812,10 @@ func _clear_ride() -> void:
 	ride_train = null
 	_ride_rope = false
 	_ride_load = 0.0
-	_holding = false
+	_release_grip()
+	_hold_queued = false
+	_sheltered = false
+	_fatigue = 0.0
 	_ride_panel.hide()
 	_stop_ride_wind()
 	if _touch_controls!=null:
@@ -892,13 +910,57 @@ func _end_surface_climb() -> void:
 	velocity = Vector3.ZERO
 	_tool_view.visible = not _third_person and not selected_item.is_empty()
 
+func _release_grip() -> void:
+	_holding = false
+	_grip_target = null
+	_avatar.set_grip_target(null)
+	if _touch_controls!=null:
+		_touch_controls.queue_redraw()
+
+func _update_grip_input(captured: bool) -> void:
+	var requested := _hold_queued
+	_hold_queued = false
+	if not captured or not is_instance_valid(ride_train):
+		return
+	var target: Node3D = ride_train.find_game_grip(_camera.global_position,-_camera.global_transform.basis.z,global_position+Vector3.UP*_eye_height()*0.55)
+	if requested:
+		if _holding:
+			_release_grip()
+		elif is_instance_valid(target):
+			_grip_target = target
+			_holding = true
+			_avatar.set_grip_target(target)
+			GameAudio.play_ui(self,"equip",-15.0)
+			if _touch_controls!=null:
+				_touch_controls.queue_redraw()
+
+func _cover_at_player() -> bool:
+	# Generic arcade cover bonus, independent of real aerodynamics.
+	var back := global_transform.basis.z
+	back.y = 0.0
+	var start := global_position+Vector3.UP*(0.32 if crawling else 0.64)
+	var ray := PhysicsRayQueryParameters3D.create(start,start+back.normalized()*1.25)
+	ray.exclude = [get_rid()]
+	ray.collision_mask = collision_mask
+	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+func _arcade_load(base: float, cover: bool, prone: bool) -> float:
+	var result := base
+	if cover:
+		result *= 0.82
+	if prone:
+		result *= 0.50
+	return clampf(result,0.0,100.0)
+
 func _update_ride(delta: float) -> void:
 	_ride_phase += delta
 	var moving: bool = not ride_train.stopped
+	if _holding and (not is_instance_valid(_grip_target) or _grip_target.global_position.distance_to(global_position+Vector3.UP*_eye_height()*0.55)>1.12):
+		_release_grip()
 	if _touch_controls!=null:
-		_touch_controls.set_hold_available(moving and not _inventory_open)
-	_holding = moving and not _inventory_open and (_touch_controls.holding if _touch_controls!=null else Input.is_action_pressed("roof_hold"))
-	# Deliberately fictional balance meter, not a physical air-force model.
+		_touch_controls.set_hold_available(not _inventory_open)
+	_sheltered = _cover_at_player()
+	# Fictional game balance, not an aerodynamic calculation.
 	_ride_gust_timer -= delta
 	if _ride_gust_timer<=0.0:
 		_ride_gust_timer = randf_range(5.0,10.0)
@@ -909,19 +971,34 @@ func _update_ride(delta: float) -> void:
 		demand += 14.0*(float(ride_train.speed)/float(ride_train.TOP_SPEED))
 	if _ride_rope:
 		demand -= 9.0
-	_ride_load = move_toward(_ride_load,clampf(demand,0.0,100.0) if moving else 0.0,delta*34.0)
+	demand = _arcade_load(demand,_sheltered,crawling)
+	_ride_load = move_toward(_ride_load,demand if moving else 0.0,delta*34.0)
 	_ride_panel.visible = moving and not _inventory_open
 	_update_ride_wind(moving,float(ride_train.speed))
 	_speed_label.text = "%d км/ч" % roundi(ride_train.speed*3.6)
-	_load_label.text = "Сопротивление воздуха: %d %%  %s\n%s" % [roundi(_ride_load),"· верёвка" if _ride_rope else "","Удержание" if _holding else "ДЕРЖАТЬСЯ · F" if not OS.has_feature("mobile") else "Держитесь!"]
+	var state := "Удержание" if _holding else "Свободно"
+	if crawling:
+		state += " · лёжа"
+	if _sheltered:
+		state += " · укрытие"
+	if _ride_rope:
+		state += " · верёвка"
+	_load_label.text = "Сопротивление воздуха: %d %%\n%s" % [roundi(_ride_load),state]
 	_load_bar.value = _ride_load
 	_load_fill.bg_color = Color("#e45c56") if _ride_load>85.0 else (Color("#e6b96b") if _ride_load>70.0 else Color("#6de1b0"))
+	# Brief exhaustion cue, then let the relaxed physical body inherit motion.
 	if _ride_load>90.0:
-		var motion := Vector3(ride_train.direction*minf(ride_train.speed,10.0),0,-5.0)
+		_fatigue += delta
+		_avatar.play_action("Exhausted",0.25)
+		if _fatigue<0.35:
+			return
+		var motion := get_platform_velocity()*0.32+Vector3(velocity.x,0,velocity.z)
 		var origin := global_position
 		_clear_ride()
 		_apply_injury(3)
 		_start_ragdoll(origin,motion)
+	else:
+		_fatigue = maxf(0.0,_fatigue-delta*2.0)
 
 func _apply_injury(level: int) -> void:
 	_injury_level = maxi(_injury_level,level)
@@ -943,11 +1020,11 @@ func _start_ragdoll(at: Vector3, motion: Vector3) -> void:
 	if _inventory_open:
 		toggle_inventory()
 	_clear_ride()
-	if crawling:
-		_set_crawling(false)
 	_ragdoll = ImpactRagdoll.new()
 	get_tree().current_scene.add_child(_ragdoll)
-	_ragdoll.build(at,rotation.y+_avatar.rotation.y,motion)
+	_ragdoll.build(at,rotation.y+_avatar.rotation.y,motion,_avatar)
+	if crawling:
+		_set_crawling(false)
 	_ragdoll_time = 0.0
 	_player_collider.set_deferred("disabled",true)
 	_avatar.hide()
@@ -966,7 +1043,12 @@ func _update_ragdoll(delta: float) -> void:
 	global_position = body.global_position-Vector3.UP*0.75
 	_camera.position = Vector3(0,1.8,3.0) if _third_person else Vector3(0,1.0,0)
 	_avatar.hide()
-	if _ragdoll_time<2.5:
+	_hint.text = "Восстановление равновесия…"
+	if body.global_position.y < -25.0:
+		global_transform = _spawn
+		_finish_ragdoll()
+		return
+	if _ragdoll_time<1.0 or not _ragdoll.settled(delta):
 		return
 	var ray_start := body.global_position+Vector3.UP*0.4
 	var ray := PhysicsRayQueryParameters3D.create(ray_start,ray_start-Vector3.UP*2.0)
@@ -974,19 +1056,18 @@ func _update_ragdoll(delta: float) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if not hit.is_empty() and hit["collider"].is_in_group("sapsan"):
 		hit = {}
-	if hit.is_empty() and _ragdoll_time<12.0:
+	if hit.is_empty():
 		return
-	if not hit.is_empty():
-		var landing: Vector3 = hit["position"]
-		global_position = landing+Vector3.UP*0.08
-		_blood_mark(landing)
-	else:
-		global_transform = _spawn
-	if _inside_solid(global_position):
-		if _has_clear_position and not _inside_solid(_last_clear_position):
-			global_position = _last_clear_position
-		else:
-			global_transform = _spawn
+	var landing: Vector3 = hit["position"]
+	var standing := landing+Vector3.UP*0.08
+	if _inside_solid(standing):
+		return
+	global_position = standing
+	_blood_mark(landing)
+	_finish_ragdoll()
+
+func _finish_ragdoll() -> void:
+	_hint.text = ""
 	_ragdoll.queue_free()
 	_ragdoll = null
 	_player_collider.set_deferred("disabled",false)
