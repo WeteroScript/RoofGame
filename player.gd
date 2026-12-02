@@ -819,7 +819,7 @@ func _update_ride(delta: float) -> void:
 	_avatar.update_motion(delta,0.0,false,true,true)
 	_update_camera()
 	if _ride_load>90.0:
-		var motion := Vector3(ride_train.direction*minf(ride_train.speed,10.0),0,0)
+		var motion := Vector3(ride_train.direction*minf(ride_train.speed,10.0),0,-5.0)
 		var origin := global_position
 		ride_train = null
 		_ride_rope = false
@@ -872,6 +872,8 @@ func _update_ragdoll(delta: float) -> void:
 	var ray := PhysicsRayQueryParameters3D.create(ray_start,ray_start-Vector3.UP*2.0)
 	ray.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty() and hit["collider"].is_in_group("sapsan"):
+		hit = {}
 	if hit.is_empty() and _ragdoll_time<12.0:
 		return
 	if not hit.is_empty():
