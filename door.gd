@@ -121,7 +121,26 @@ func _build_padlock() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	rotation.y = move_toward(rotation.y, rest_angle + ((PI * 0.5 if roof else -PI * 0.5) if opened else 0.0), delta * 2.3)
+	var next_angle := move_toward(rotation.y,rest_angle+((PI*0.5 if roof else -PI*0.5) if opened else 0.0),delta*2.3)
+	if is_equal_approx(next_angle,rotation.y):
+		return
+	# Do not swing a solid door into the player's capsule and pin it to a wall.
+	# Let a door move away from a player who is already touching it.
+	for node in get_tree().get_nodes_in_group("player"):
+		var player := node as Node3D
+		if player == null:
+			continue
+		var point := to_local(player.global_position)
+		if point.y > 2.16 or point.y+1.78 < 0.0:
+			continue
+		var proposed := Basis(Vector3.UP,rotation.y-next_angle)*point
+		if _door_distance(proposed)<0.37 and _door_distance(proposed)<_door_distance(point):
+			return
+	rotation.y = next_angle
+
+
+func _door_distance(point: Vector3) -> float:
+	return Vector2(point.x-clampf(point.x,0.0,width),point.z).length()
 
 func interact(player: Node3D) -> void:
 	if roof and lock_stage < 2:
