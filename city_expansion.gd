@@ -72,9 +72,9 @@ func fill_city_blocks() -> void:
 	infill_house(Vector3(-112,0,58),5,Vector2(25,11))
 	infill_house(Vector3(-6,0,59),6,Vector2(28,12))
 	infill_house(Vector3(-122,0,136),4,Vector2(18,14))
-	infill_house(Vector3(-122,0,164),5,Vector2(18,14))
-	walkway(Vector3(-130,0,149),Vector2(3.2,69))
-	world._bench(Vector3(-122,0,152),0.0)
+	infill_house(Vector3(-122,0,184),5,Vector2(18,14))
+	walkway(Vector3(-130,0,134),Vector2(3.2,39))
+	world._bench(Vector3(-122,0,146),0.0)
 
 	# Small buildings and a play garden in the strip beside the modern quarter.
 	walkway(Vector3(72,0,-70),Vector2(3.1,100))
