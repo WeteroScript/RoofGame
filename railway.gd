@@ -79,7 +79,10 @@ func build(world: Node3D, clock: Node) -> void:
 	train.board = board
 	world.add_child(train)
 	for x in [Train.STATION_X,Train.END_X]:
-		var terminal := Terminal.new()
-		terminal.train = train
-		terminal.position = Vector3(x,0.27,150.5)
-		world.add_child(terminal)
+		for i in 4:
+			var terminal := Terminal.new()
+			terminal.train = train
+			terminal.stop_x = x
+			terminal.zone = i
+			terminal.position = Vector3(x+(i-1.5)*24.0,0.06,155.0)
+			world.add_child(terminal)
