@@ -96,6 +96,9 @@ func _target() -> Vector2:
 func _band() -> float:
 	return 0.52+sin(_clock*(0.68+0.12*stage))*0.16
 
+func _segment_duration() -> float:
+	return (3.6 if mode == "discs" else 2.4)+stage*0.6
+
 func _process(delta: float) -> void:
 	_clock += delta
 	if _completed:
@@ -107,7 +110,7 @@ func _process(delta: float) -> void:
 		return
 	_notice_time = maxf(0.0,_notice_time-delta)
 	var valid := false
-	var needed := 10.0+stage*2.0
+	var needed := 12.0+stage*3.0
 	match mode:
 		"pressure":
 			_pressure = move_toward(_pressure,clampf((_point.x-FIELD.position.x)/FIELD.size.x,0,1) if _pressed else 0.0,delta*2.8)
@@ -115,14 +118,16 @@ func _process(delta: float) -> void:
 		"points","discs":
 			var radius := 47.0 if mode == "points" else 45.0
 			valid = _pressed and _point.distance_to(_target()) < radius
-			_segment = clampf(_segment+(delta if valid else -delta*0.32),0.0,2.0+stage*0.4)
+			var duration := _segment_duration()
+			_segment = clampf(_segment+(delta if valid else -delta*0.32),0.0,duration)
 			var count := POINTS.size() if mode == "points" else RADII.size()
-			if _segment >= 2.0+stage*0.4:
+			if _segment >= duration:
 				_index += 1
 				_segment = 0.0
 				_feedback()
-			_progress = (float(_index)+_segment/(2.0+stage*0.4))/float(count)
+			_progress = (float(_index)+_segment/duration)/float(count)
 		"load":
+			needed = 14.0+stage*3.0
 			_pressure = move_toward(_pressure,clampf((FIELD.end.y-_point.y)/FIELD.size.y,0,1) if _pressed else 0.0,delta*2.2)
 			valid = _pressed and absf(_pressure-_band()) < 0.15
 			_heat = clampf(_heat+(delta*0.65 if _pressed and _pressure>_band()+0.20 else -delta*0.35),0.0,1.0)
@@ -136,7 +141,7 @@ func _process(delta: float) -> void:
 					Input.vibrate_handheld(90)
 		"scan":
 			valid = _pressed and _point.distance_to(_target()) < 62.0
-			needed = 12.0+stage*2.0
+			needed = 14.0+stage*3.0
 	if mode not in ["points","discs"]:
 		_progress = clampf(_progress+(delta/needed if valid else -delta*0.025),0.0,1.0)
 		var milestone := floori(_progress*5.0)
@@ -244,7 +249,7 @@ func _draw_lock() -> void:
 		draw_circle(target,36,Color("#6de1b044"))
 		draw_arc(target,36,0,TAU,40,GREEN,3.0,true)
 		if mode in ["points","discs"]:
-			draw_arc(target,42,-PI/2,-PI/2+TAU*_segment/(2.0+stage*0.4),40,AMBER,4.0,true)
+			draw_arc(target,42,-PI/2,-PI/2+TAU*_segment/_segment_duration(),40,AMBER,4.0,true)
 	for i in floori(_progress*7.0):
 		var start := c+Vector2(-120+i*38,50+sin(i*4.0)*24)
 		draw_line(start,start+Vector2(14,-12),Color("#253139"),2.0,true)
