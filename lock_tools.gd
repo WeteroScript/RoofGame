@@ -36,11 +36,11 @@ const PROFILES := {
 }
 
 const GAMES := {
-	"screwdriver": "timing", "lockpick": "memory",
-	"hex_key": "grid", "hook": "order",
-	"bit_driver": "sum", "rake": "timing",
-	"pliers": "memory", "diamond": "sum",
-	"ratchet": "order", "probe": "grid",
+	"screwdriver": "pressure", "lockpick": "pressure",
+	"hex_key": "points", "hook": "points",
+	"bit_driver": "discs", "rake": "discs",
+	"pliers": "load", "diamond": "load",
+	"ratchet": "scan", "probe": "scan",
 }
 
 static func item_ids() -> Array:
