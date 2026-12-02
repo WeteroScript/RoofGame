@@ -25,6 +25,8 @@ static func stage_for(item: String) -> int:
 	return -1
 
 static func label_for(item: String) -> String:
+	if item == "rope":
+		return "Верёвка"
 	return COVER[item][0] if COVER.has(item) else LOCK[item][0]
 
 const PROFILES := {
@@ -44,7 +46,7 @@ const GAMES := {
 }
 
 static func item_ids() -> Array:
-	return COVER.keys() + LOCK.keys()
+	return COVER.keys() + LOCK.keys() + ["rope"]
 
 static func required(profile: String, stage: int) -> String:
 	return PROFILES[profile][stage+1]
