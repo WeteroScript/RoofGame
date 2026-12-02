@@ -28,7 +28,7 @@ func build(world: Node3D, clock: Node) -> void:
 	# Short scenic route beyond the city; keep the track clear of scenery.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7832
-	for chunk in 12:
+	for chunk in 13:
 		var east := -117.0-chunk*190.0
 		var west := east-190.0
 		var middle := (east+west)*0.5
@@ -48,6 +48,8 @@ func build(world: Node3D, clock: Node) -> void:
 					var height := rng.randf_range(8,19)
 					var x := west+16+i*30
 					var z: float = 158+side*32
+					if x>-202.5:
+						continue
 					world._box(Vector3(x,height*0.5,z),Vector3(18,height,13),"#b7b6a5",true)
 					for level in floori(height/3.0):
 						for bay in [-5,0,5]:
