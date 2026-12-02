@@ -31,12 +31,34 @@ func _run() -> void:
 	train._physics_process(0.1)
 	check(train.stopped and train.departure>previous_departure,"Empty train must postpone departure")
 	check(get_nodes_in_group("train_access").is_empty(),"No boarding devices or predefined zones")
-	# Fixture placement is test-only. Normal gameplay detects support through physics.
-	player.global_position = train.to_global(Vector3(-12,3.69,0))
+	# Test fixture beside the fictional mesh; access itself uses ordinary input.
+	player.global_position = train.to_global(Vector3(-12,0.0,-1.99))
+	player.rotation.y = PI
 	player.velocity = Vector3.ZERO
+	for i in 20:
+		await physics_frame
+	player._aim_sight()
+	player._sight.force_raycast_update()
+	var start: Vector3 = player.global_position
+	player.train_interact(train)
+	check(player._surface_climb==train,"Manual game surface interaction begins")
+	check(player.global_position.distance_to(start)<0.02,"Interaction must not teleport")
+	if failed:
+		quit(1)
+		return
+	Input.action_press("roof_forward")
+	for i in 330:
+		await physics_frame
+		if player.ride_train==train:
+			break
+	Input.action_release("roof_forward")
+	check(player.ride_train==train and player.is_on_floor(),"Manual input reaches supported game surface")
+	if failed:
+		quit(1)
+		return
+	# Clear residual input velocity before measuring ordinary locomotion.
 	for i in 12:
 		await physics_frame
-	check(player.ride_train==train and player.is_on_floor(),"Physical contact identifies rider")
 	var before: Vector3 = train.to_local(player.global_position)
 	Input.action_press("roof_right")
 	for i in 24:
