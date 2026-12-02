@@ -1,5 +1,7 @@
 extends StaticBody3D
 
+const GameAudio = preload("res://game_audio.gd")
+
 var lift: Node3D
 var floor_index := -1
 var button_type := "floor"  # floor, call, open, close
@@ -46,6 +48,7 @@ func prompt(_player: Node3D) -> String:
 
 
 func interact(_player: Node3D) -> void:
+    GameAudio.play_at(self, "click", -9.0)
     match button_type:
         "open":
             lift.call("open_doors")
