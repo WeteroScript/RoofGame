@@ -96,21 +96,34 @@ func _run() -> void:
 	player._ride_gust_target = 0.0
 	player._ride_gust_timer = 5.0
 	player._ride_load = 60.0
-	Input.action_press("roof_hold")
-	player._update_ride(1.0)
-	var held_load: float = player._ride_load
-	check(player._holding,"Holding input must activate")
-	Input.action_release("roof_hold")
-	player._update_ride(1.0)
-	check(not player._holding and player._ride_load>held_load,"Releasing hold must increase fictional load")
+	# Test-only fixture: place the avatar within the fictional arcade prop range.
+	var grip: Node3D = train.game_grips[0]
+	player.global_position = grip.global_position+Vector3(0,0.12,-0.65)
+	player._update_camera()
+	player._camera.look_at(grip.global_position,Vector3.UP)
+	player.press_hold()
+	player._update_grip_input(true)
+	check(player._holding,"Single tap attaches to fictional grip")
+	player._update_ride(0.1)
+	check(player._holding,"Grip remains latched without button input")
+	player.press_hold()
+	player._update_grip_input(true)
+	check(not player._holding,"Second tap releases grip")
+	check(player._arcade_load(80.0,true,false)<80.0 and player._arcade_load(80.0,true,false)>40.0,"Cover gives moderate bonus")
+	check(player._arcade_load(80.0,false,true)<player._arcade_load(80.0,true,false),"Prone gives stronger arcade bonus")
 	train.speed = train.TOP_SPEED
 	player._ride_gust = 36.0
 	player._ride_gust_target = 36.0
 	player._ride_gust_timer = 5.0
-	player._ride_load = 95.0
-	player._update_ride(0.01)
+	player._ride_load = 100.0
+	player._fatigue = 0.34
+	player._update_ride(0.02)
 	check(player.ride_train==null and not player._ride_panel.visible,"Overload must end the ride and hide HUD")
 	check(is_instance_valid(player._ragdoll),"Overload must create physical ragdoll")
+	if is_instance_valid(player._ragdoll):
+		check(is_instance_valid(player._ragdoll._rig),"Ragdoll must preserve imported skeleton")
+		player._ragdoll.torso.linear_velocity = Vector3(3,0,0)
+		check(not player._ragdoll.settled(1.0),"Moving body cannot recover")
 	check(player._injury_level==3 and player._injury_left>=179.0,"Severe injury must last 180 seconds")
 	await physics_frame
 	player._update_status(181.0)
