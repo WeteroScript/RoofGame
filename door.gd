@@ -1,6 +1,7 @@
 extends AnimatableBody3D
 
 const LockTools = preload("res://lock_tools.gd")
+const GameAudio = preload("res://game_audio.gd")
 
 var opened := false
 var width := 1.5
@@ -125,9 +126,13 @@ func _physics_process(delta: float) -> void:
 func interact(player: Node3D) -> void:
 	if roof and lock_stage < 2:
 		if player.get("selected_item") == LockTools.required(lock_profile, lock_stage):
+			GameAudio.play_at(self, "equip", -10.0)
 			player.call("play_lock", lock_stage, _unlock_stage)
+		else:
+			GameAudio.play_at(self, "error", -14.0)
 		return
 	opened = not opened
+	GameAudio.play_at(self, "door_open" if opened else "door_close", -7.0, randf_range(0.92,1.08))
 
 
 func prompt(_player: Node3D) -> String:
@@ -141,5 +146,63 @@ func _unlock_stage() -> void:
 	lock_stage += 1
 	if lock_stage == 1:
 		_padlock.rotation.z = -0.18
-	else:
-		_padlock.hide()
+		GameAudio.play_at(_padlock, "metal_drop", -15.0, 1.3)
+	elif lock_stage == 2:
+		# The first stage only loosens the lock. The second destroys it.
+		GameAudio.play_at(_padlock, "break", -5.0)
+		_break_lock()
+
+
+func _break_lock() -> void:
+	var casing := _padlock.get_child(0) as MeshInstance3D
+	var casing_mesh := casing.mesh as BoxMesh
+	var cut := casing.position.y
+	var parent := get_tree().current_scene
+	var pose := _padlock.global_transform
+	# Split the actual box geometry, including the face plates and shackle,
+	# into exactly two independent bodies. A curved decorative disc is omitted.
+	for side in [-1,1]:
+		var offset := casing.position + Vector3.UP*side*casing_mesh.size.y*0.25
+		var piece := RigidBody3D.new()
+		piece.name = "BrokenLockHalf"
+		piece.mass = 0.18
+		piece.collision_layer = 0
+		piece.collision_mask = 1
+		piece.contact_monitor = true
+		piece.max_contacts_reported = 2
+		piece.physics_material_override = PhysicsMaterial.new()
+		piece.physics_material_override.bounce = 0.18
+		piece.physics_material_override.friction = 0.65
+		for original in _padlock.get_children():
+			var source := original as MeshInstance3D
+			if source == null or not (source.mesh is BoxMesh):
+				continue
+			var size: Vector3 = (source.mesh as BoxMesh).size
+			var bottom := source.position.y-size.y/2
+			var top := source.position.y+size.y/2
+			if side < 0:
+				top = minf(top,cut)
+			else:
+				bottom = maxf(bottom,cut)
+			if top-bottom < 0.001:
+				continue
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(size.x,top-bottom,size.z)
+			var visual := MeshInstance3D.new()
+			visual.mesh = mesh
+			visual.material_override = source.material_override
+			visual.position = Vector3(source.position.x,(bottom+top)/2,source.position.z)-offset
+			piece.add_child(visual)
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(casing_mesh.size.x,casing_mesh.size.y/2,casing_mesh.size.z)
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		piece.add_child(collision)
+		parent.add_child(piece)
+		piece.global_transform = pose * Transform3D(Basis.IDENTITY,offset+Vector3(0,side*0.035,0.12))
+		piece.linear_velocity = pose.basis.x*side*0.6 + pose.basis.z*0.65 + Vector3.UP*0.45
+		piece.angular_velocity = Vector3(3.0*side,2.1,4.0*side)
+		piece.body_entered.connect(func(_body: Node):
+			GameAudio.play_at(piece,"metal_drop",-9.0,randf_range(0.9,1.2))
+		, CONNECT_ONE_SHOT)
+	_padlock.hide()
