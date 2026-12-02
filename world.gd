@@ -82,7 +82,9 @@ func _daylight() -> void:
 	sunlight.light_color = Color("#ffead6")
 	sunlight.light_energy = 0.42
 	sunlight.shadow_enabled = true
-	sunlight.directional_shadow_max_distance = 130
+	sunlight.directional_shadow_max_distance = 100
+	sunlight.shadow_bias = 0.08
+	sunlight.shadow_normal_bias = 1.0
 	add_child(sunlight)
 
 
@@ -121,6 +123,10 @@ func _primitive(kind: String) -> Mesh:
 		match kind:
 			"box":
 				_primitives[kind] = BoxMesh.new()
+			"ground":
+				var plane := PlaneMesh.new()
+				plane.size = Vector2.ONE
+				_primitives[kind] = plane
 			"tube":
 				var tube := CylinderMesh.new()
 				tube.height = 1
@@ -200,6 +206,9 @@ func _flush_geometry() -> void:
 		var prop := MultiMeshInstance3D.new()
 		prop.multimesh = batch
 		prop.material_override = _materials[paint]
+		# Flat ground receives shadows but cannot shadow itself or adjacent lawns.
+		if parts[0] == "ground" or paint == "#85815f":
+			prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(prop)
 	_geometry.clear()
 
@@ -228,7 +237,7 @@ func _flush_surfaces() -> void:
 			if not surface.paint.is_empty():
 				for part in visible_parts:
 					var center := part.get_center()
-					_box(Vector3(center.x,0.008,center.y),Vector3(part.size.x,0.025,part.size.y),surface.paint)
+					_instance("ground",surface.paint,Vector3(center.x,0.0205,center.y),Vector3(part.size.x,1.0,part.size.y))
 			covered.append(rect)
 	_surfaces.clear()
 
@@ -381,9 +390,16 @@ func _plantings() -> void:
 
 
 func _tree(at: Vector3, height: float) -> void:
-	_pole(at + Vector3.UP * height * 0.33, height * 0.66, height * 0.026, "#68685a")
-	_pole(at + Vector3.UP * 0.64, 1.28, height * 0.027, "#cbc8b5")
-	_box(at + Vector3.UP * 0.92, Vector3(0.25, 1.84, 0.25), "#cbc8b5", true)
+	var whitewash := 1.28
+	var trunk_top := height*0.66
+	_pole(at+Vector3.UP*(trunk_top+whitewash)*0.5,trunk_top-whitewash,height*0.026,"#68685a")
+	_pole(at+Vector3.UP*whitewash*0.5,whitewash,height*0.026,"#cbc8b5")
+	var trunk_shape := BoxShape3D.new()
+	trunk_shape.size = Vector3(0.25,1.84,0.25)
+	var trunk_collision := CollisionShape3D.new()
+	trunk_collision.shape = trunk_shape
+	trunk_collision.position = at+Vector3.UP*0.92
+	_obstacles.add_child(trunk_collision)
 	var foliage := ["#76904d", "#81984e", "#6d8b54", "#66834e", "#9a9d55", "#78964e"]
 	var paint: String = foliage[_rng.randi_range(0, foliage.size() - 1)]
 	for i in 6:
