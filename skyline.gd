@@ -20,6 +20,7 @@ const SPIRAL_AT := Vector3(215,0,88)
 const WEST_ROOF := 242.4 - 2.86
 const SPIRAL_ROOF := 246.0 - 2.86
 const BRIDGE_TOWER_SCALE := 2.5
+const BRIDGE_RAIL_Z := 3.35
 
 var city: RefCounted
 var world: Node3D
@@ -116,7 +117,7 @@ func shaft_section(y: float, thickness: float, w: float, d: float, hole: float, 
 func lobby(title: String) -> void:
 	var shaft_half := 1.30/footprint_scale
 	shaft_section(-0.075,0.15,16,15,shaft_half,0.0,FLOOR)
-	shaft_section(5.97,0.24,16.2,15.2,1.0,0.0,STONE)
+	shaft_section(5.97,0.24,16.2,15.2,shaft_half,0.0,STONE)
 	part(Vector3(0,2.95,-7.35),Vector3(16,5.9,0.28),STONE,true)
 	for side in [-1,1]:
 		part(Vector3(side*7.93,2.95,0),Vector3(0.13,5.9,15),WINDOW,true)
@@ -161,6 +162,7 @@ func lobby(title: String) -> void:
 		entry.glazed = true
 		entry.position = origin+Vector3(side*1.52,0,front)
 		entry.rotation.y = PI if side > 0 else 0.0
+		entry.swing_direction = -1.0 if side > 0 else 1.0
 		world.add_child(entry)
 	world._box(origin+Vector3(0,2.565,front),Vector3(3.04,0.87,0.13),WINDOW,true)
 	part(Vector3(0,0.018,5.9),Vector3(2.5,0.035,1.2),DARK)
@@ -170,7 +172,8 @@ func lobby(title: String) -> void:
 		part(Vector3(x,1.025,2.7),Vector3(0.34,0.05,0.72),DARK)
 	lobby_core()
 	lift_surround(0.0)
-	city.add_sign("СКОРОСТНОЙ ЛИФТ",origin+Vector3(0,3.05,1.48),0.008)
+	world._box(origin+Vector3(0,4.3825,1.36),Vector3(2.64,2.935,0.12),STONE,true)
+	city.add_sign("СКОРОСТНОЙ ЛИФТ",origin+Vector3(0,3.16,1.43),0.0045)
 
 
 func lobby_core() -> void:
@@ -186,7 +189,7 @@ func lobby_core() -> void:
 				world._box(origin+Vector3(x+leaf*0.39,1.12,front+0.095),Vector3(0.76,2.20,0.05),METAL)
 			world._box(origin+Vector3(x,2.57,front+0.065),Vector3(0.48,0.19,0.08),DARK)
 			city.add_sign("—",origin+Vector3(x,2.57,front+0.112),0.004)
-		city.add_sign("СЛУЖЕБНЫЕ ЛИФТЫ",place(Vector3(side*1.9,3.25,0.54)),0.009)
+		city.add_sign("СЛУЖЕБНЫЕ ЛИФТЫ",place(Vector3(side*1.9,3.25,0.54)),0.0055)
 	part(Vector3(0,2.925,-2.0),Vector3(1.2,5.85,2.80),STONE,true)
 
 
@@ -256,8 +259,12 @@ func roof(height: float, bridge_side: int, profile: int, top_floor: float) -> vo
 		for x in [-7.85,-5.24,-2.62,0,2.62,5.24,7.85]:
 			part(Vector3(x,height+0.66,side*7.35),Vector3(0.055,1.32,0.082),METAL)
 		if side == bridge_side:
+			# The bridge connector lies on this exact line, eliminating the
+			# offset pocket between the two solid guardrails.
+			var opening := (BRIDGE_RAIL_Z-0.10)/footprint_scale
+			var outer := 7.365
 			for section in [-1,1]:
-				side_rail(side,section*4.37,5.99,height)
+				side_rail(side,section*(outer+opening)/2,outer-opening,height,8.0-0.42/footprint_scale)
 		else:
 			side_rail(side,0,14.73,height)
 		# Equipment is set back from the edge and the bridge approach.
@@ -335,8 +342,8 @@ func stair_headhouse(y: float, height: float) -> void:
 	city.add_sign("ВЫХОД НА КРОВЛЮ",place(Vector3(-2.7,height+2.48,1.29)),0.007,PI)
 	light(Vector3(-2.7,height+2.45,0.35),5.0,0.65)
 
-func side_rail(side: int, z: float, length: float, height: float) -> void:
-	var x := side * 7.87
+func side_rail(side: int, z: float, length: float, height: float, edge_x := 7.87) -> void:
+	var x := side * edge_x
 	part(Vector3(x,height+0.32,z),Vector3(0.14,0.64,length),SERVICE,true)
 	part(Vector3(x,height+0.96,z),Vector3(0.07,0.64,length),WINDOW,true)
 	part(Vector3(x,height+1.30,z),Vector3(0.08,0.055,length),METAL)
