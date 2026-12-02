@@ -101,13 +101,13 @@ func lobby(number: int) -> void:
 		box(Vector3(side*8.15,1.49,-8.93),Vector3(4.5,2.98,0.25),BRICK)
 		box(Vector3(side*7.9,5.89,0),Vector3(0.11,0.07,15.2),WARM_LIGHT)
 		world._bench(origin+Vector3(side*7.5,0.01,3.6),side*PI/2)
-	box(Vector3(0,2.77,8.16),Vector3(3.66,0.13,2.32),FRAME)
+	box(Vector3(0,2.83,8.16),Vector3(3.66,0.13,2.32),FRAME)
 	box(Vector3(0,3.10,10.25),Vector3(5.5,0.22,2.8),BASE,true)
 	box(Vector3(0,2.96,9.94),Vector3(3.1,0.07,0.14),WARM_LIGHT)
 	box(Vector3(0,0.018,8.4),Vector3(2.7,0.015,2.2),"#44494b")
-	box(Vector3(-5.4,0.54,-3.3),Vector3(3.0,1.08,0.88),LINER,true)
-	box(Vector3(-5.4,1.12,-3.3),Vector3(3.05,0.11,0.95),BASE)
-	box(Vector3(-5.8,1.29,-3.36),Vector3(0.54,0.28,0.08),FRAME)
+	box(Vector3(-7.1,0.54,-3.3),Vector3(3.0,1.08,0.88),LINER,true)
+	box(Vector3(-7.1,1.12,-3.3),Vector3(3.05,0.11,0.95),BASE)
+	box(Vector3(-7.5,1.29,-3.36),Vector3(0.54,0.28,0.08),FRAME)
 	# Two operable glazed doors, not an open hole in the facade.
 	for z in [9.43,7.03]:
 		for side in [-1,1]:
@@ -158,7 +158,6 @@ func shell(height: float) -> void:
 	# Ceiling over the double-height reception and seating areas.
 	for side in [-1,1]:
 		box(Vector3(side*7.9,LOBBY_HEIGHT-0.10,0),Vector3(6.2,0.20,DEPTH),LINER,true)
-	box(Vector3(0,LOBBY_HEIGHT-0.10,6.35),Vector3(9.6,0.20,6.3),LINER,true)
 
 
 func circulation(levels: int, number: int) -> void:
