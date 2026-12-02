@@ -232,8 +232,8 @@ func bridge() -> void:
 		sloped_box(deck+basis.y*0.65+Vector3(0,0,z),Vector3(span.length()+0.08,1.30,0.20),"#34576a",basis)
 		for end in [-1,1]:
 			var edge: Vector3 = left if end == -1 else right
-			var join := edge+Vector3(end*0.42,0.65,z)
-			world._box(join,Vector3(0.88,1.30,0.20),"#34576a",true)
+			var join := edge+Vector3(end*0.32,0.65,z)
+			world._box(join,Vector3(1.04,1.30,0.22),"#34576a",true)
 
 
 func shop(at: Vector3) -> void:
