@@ -18,6 +18,7 @@ var waiting_for_player := false
 var _motor: AudioStreamPlayer3D
 var _board_timer := 0.0
 var _batch := {}
+var game_grips: Array[Node3D] = []
 
 func _ready() -> void:
 	add_to_group("sapsan")
@@ -104,6 +105,11 @@ func _build() -> void:
 					_box(Vector3(x+bogie+axle,0.40,side*1.16),Vector3(0.74,0.74,0.38),"#353b40","rubber")
 		if car<3:
 			_box(Vector3(x+12,1.9,0),Vector3(0.82,2.64,2.72),"#303940","rubber",true)
+			# Fictional broad game deck over the stylized connector.
+			_box(Vector3(x+12,3.48,0),Vector3(1.7,0.24,2.86),"#778b91","metal",true)
+			_game_fixture(Vector3(x+12,3.60,0))
+		for offset in [-5.0,5.0]:
+			_game_fixture(Vector3(x+offset,3.60,0))
 	# Stylized tapered cab noses (decorative; no real train access details).
 	for side in [-1,1]:
 		var x: float = side*48.0
@@ -148,3 +154,29 @@ func prompt(player: Node3D) -> String:
 
 func interact(player: Node3D) -> void:
 	player.call("train_interact",self)
+
+
+func _game_fixture(at: Vector3) -> void:
+	# Deliberately invented teal arcade props, not actual train equipment.
+	_box(at+Vector3(0,0.24,0),Vector3(0.55,0.48,0.36),"#38666b","painted",true)
+	_box(at+Vector3(0,0.48,0),Vector3(0.70,0.10,0.46),"#4cb6ae","light")
+	for side in [-1,1]:
+		var grip := Marker3D.new()
+		grip.position = at+Vector3(side*0.38,0.49,0)
+		add_child(grip)
+		game_grips.append(grip)
+
+func find_game_grip(eye: Vector3, direction: Vector3, near: Vector3) -> Node3D:
+	var best: Node3D
+	var score := 0.965
+	for marker in game_grips:
+		if marker.global_position.distance_to(near)>1.05:
+			continue
+		var aim := marker.global_position-eye
+		if aim.length_squared()<0.001:
+			continue
+		var alignment := aim.normalized().dot(direction)
+		if alignment>score:
+			score = alignment
+			best = marker
+	return best
