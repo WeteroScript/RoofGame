@@ -286,6 +286,7 @@ func _door(pos: Vector3, yaw: float, rooftop: bool) -> void:
 	door.position = pos
 	door.rotation.y = yaw
 	door.roof = rooftop
+	door.lock_profile = "panel12" if floors == 12 else ("panel16" if floors == 16 else "panel9")
 	add_child(door)
 
 func _sign(caption: String,pos: Vector3,yaw: float,scale_px: float) -> void:
