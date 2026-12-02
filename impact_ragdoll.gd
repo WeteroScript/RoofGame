@@ -126,6 +126,13 @@ func _build_skinned(avatar: Node3D, motion: Vector3) -> bool:
 			_joint(_bone_bodies[parent],_bone_bodies[id],(poses[id] as Transform3D).origin)
 		elif _bone_bodies[id]!=torso:
 			_joint(torso,_bone_bodies[id],(poses[id] as Transform3D).origin)
+	# Carry the pelvis/root with the torso so the skin does not stretch back
+	# toward the original standing position.
+	var root_id := source.get_bone_parent(source.find_bone("Spine"))
+	while root_id>=0 and not _bone_bodies.has(root_id):
+		_bone_bodies[root_id] = torso
+		_bone_offsets[root_id] = torso.global_transform.affine_inverse()*(poses[root_id] as Transform3D)
+		root_id = source.get_bone_parent(root_id)
 	return true
 
 func _process(_delta: float) -> void:
