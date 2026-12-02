@@ -173,7 +173,7 @@ func toggle_camera() -> void:
 	_third_person = not _third_person
 	_avatar.rotation.y = 0.0
 	_avatar.visible = _third_person
-	_tool_view.visible = not _third_person and not selected_item.is_empty()
+	_tool_view.visible = not _third_person and not selected_item.is_empty() and not crawling and not is_instance_valid(_surface_climb)
 	_camera_button.text = "КАМЕРА · 3 ЛИЦО" if _third_person else "КАМЕРА · 1 ЛИЦО"
 	GameAudio.play_ui(self, "click")
 
@@ -339,6 +339,8 @@ func _physics_process(delta: float) -> void:
 	if walking:
 		_stride = fmod(_stride + delta * pace * 7.0, TAU)
 	var moved := get_position_delta()
+	if is_instance_valid(ride_train):
+		moved -= get_platform_velocity()*delta
 	var horizontal_distance := Vector2(moved.x,moved.z).length()
 	if captured and walking and horizontal_distance > 0.001:
 		_step_distance += horizontal_distance
@@ -637,7 +639,7 @@ func _process(delta: float) -> void:
 	_reach_motion = maxf(0.0,_reach_motion-delta)
 	_jump_visual = move_toward(_jump_visual,0.0,delta)
 	_update_gestures(delta)
-	if _climbing:
+	if _climbing or (is_instance_valid(_surface_climb) and velocity.length()>0.2):
 		_climb_sound_timer -= delta
 		if _climb_sound_timer <= 0.0:
 			_climb_sound_timer = 0.36
@@ -651,6 +653,8 @@ func _process(delta: float) -> void:
 		var reach := sin(PI*_reach_motion/0.48)
 		_tool_view.position.y = -0.45 - (1.0 - _equip_progress) * 0.46 + reach*0.12 - absf(_jump_visual)*0.20
 		_tool_view.position.z = -0.76 - reach*0.25
+		if crawling or is_instance_valid(_surface_climb):
+			_tool_view.hide()
 
 func _update_gestures(delta: float) -> void:
 	if is_instance_valid(_ragdoll):
@@ -804,9 +808,16 @@ func train_prompt(train: Node3D) -> String:
 		return "Отпустить"
 	if ride_train==train and selected_item=="rope":
 		return "Верёвка: снять" if _ride_rope else "Верёвка: использовать"
-	if train.stopped and not is_instance_valid(ride_train) and not crawling and is_on_floor():
+	if train.stopped and not is_instance_valid(ride_train) and not crawling and is_on_floor() and _can_surface_climb(train):
 		return "Ухватиться"
 	return "Двери закрыты"
+
+func _can_surface_climb(train: Node3D) -> bool:
+	if _sight.get_collider()!=train:
+		return false
+	var normal := _sight.get_collision_normal()
+	var offset := _sight.get_collision_point()-global_position
+	return absf(normal.y)<0.2 and absf(offset.dot(normal))<0.72
 
 func train_interact(train: Node3D) -> void:
 	if ride_train==train and selected_item=="rope":
@@ -814,7 +825,7 @@ func train_interact(train: Node3D) -> void:
 		_avatar.play_action("Reach",0.48)
 		GameAudio.play_ui(self,"equip")
 		return
-	if not train.stopped or is_instance_valid(ride_train) or crawling or not is_on_floor() or _sight.get_collider()!=train:
+	if not train.stopped or is_instance_valid(ride_train) or crawling or not is_on_floor() or not _can_surface_climb(train):
 		return
 	# Generic fictional surface locomotion on the procedural game mesh.
 	var normal := _sight.get_collision_normal()
@@ -837,21 +848,33 @@ func _update_surface_climb(delta: float) -> void:
 		return
 	var stick: Vector2 = _touch_controls.movement if _touch_controls!=null else Input.get_vector("roof_left","roof_right","roof_forward","roof_back")
 	var tangent := Vector3.UP.cross(_climb_normal)
-	# Manual motion only; releasing the joystick stops the avatar.
-	velocity = tangent*stick.x*0.8-Vector3.UP*stick.y*1.1-_climb_normal*0.10
+	var wall_ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.02,global_position+Vector3.UP*0.02-_climb_normal*0.74)
+	wall_ray.exclude = [get_rid()]
+	wall_ray.collision_mask = collision_mask
+	var space := get_world_3d().direct_space_state
+	var wall := space.intersect_ray(wall_ray)
+	if not wall.is_empty() and wall["collider"]==_surface_climb:
+		velocity = tangent*stick.x*0.8-Vector3.UP*stick.y*1.1-_climb_normal*0.10
+	else:
+		# Generic ledge transition: the joystick continues to control motion.
+		var ahead := global_position-_climb_normal*0.55
+		var ledge_ray := PhysicsRayQueryParameters3D.create(ahead+Vector3.UP*0.20,ahead-Vector3.UP*0.55)
+		ledge_ray.exclude = [get_rid()]
+		ledge_ray.collision_mask = collision_mask
+		var ledge := space.intersect_ray(ledge_ray)
+		if ledge.is_empty() or ledge["collider"]!=_surface_climb or (ledge["normal"] as Vector3).y<0.7:
+			_end_surface_climb()
+			return
+		var forward := maxf(0.0,-stick.y)
+		velocity = tangent*stick.x*0.8+(-_climb_normal*1.1+Vector3.UP*0.30)*forward
+		var floor_ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.15,global_position-Vector3.UP*0.55)
+		floor_ray.exclude = [get_rid()]
+		floor_ray.collision_mask = collision_mask
+		var floor_hit := space.intersect_ray(floor_ray)
+		if not floor_hit.is_empty() and floor_hit["collider"]==_surface_climb:
+			_end_surface_climb()
+			return
 	move_and_slide()
-	var contact_ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.18,global_position+Vector3.UP*0.18-_climb_normal*0.65)
-	contact_ray.exclude = [get_rid()]
-	contact_ray.collision_mask = collision_mask
-	var contact := get_world_3d().direct_space_state.intersect_ray(contact_ray)
-	if contact.is_empty() or contact["collider"]!=_surface_climb:
-		# At a free edge, return to ordinary gravity and collision movement.
-		var intent := -stick.y
-		var normal := _climb_normal
-		_end_surface_climb()
-		if intent>0.1:
-			velocity = -normal*WALK_SPEED
-		return
 	_avatar.rotation.y = atan2(_climb_normal.x,_climb_normal.z)-rotation.y
 	_avatar.update_motion(delta if stick.length_squared()>0.01 else 0.0,0.0,false,false,true)
 	_update_camera()
