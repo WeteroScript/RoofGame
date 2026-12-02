@@ -1,6 +1,6 @@
 extends RefCounted
 ## Shared, seamless stylized material bank. One generated albedo per surface family.
-## Static geometry uses metre-scale projection; moving doors/cabins keep local UVs.
+## All surfaces use standard mesh UVs for Android renderer compatibility.
 static var _textures: Dictionary = {}
 static var _materials: Dictionary = {}
 
@@ -42,12 +42,18 @@ static func surface(kind: String, tint: Color, world_space := true) -> StandardM
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if int(profile[2]) > 0:
 		mat.albedo_texture = _texture(kind)
+		# Use ordinary mesh UVs on every renderer. World triplanar mapping
+		# on scaled MultiMesh instances loses the intended colours on some phones.
 		if world_space and kind != "glass":
-			var density: float = profile[0]
-			mat.uv1_scale = Vector3.ONE*density
-			mat.uv1_triplanar = true
-			mat.uv1_world_triplanar = true
-			mat.uv1_triplanar_sharpness = 8.0
+			var repeats := 6.0
+			match kind:
+				"asphalt","grass","soil":
+					repeats = 48.0
+				"paving","membrane","brick":
+					repeats = 12.0
+				"painted","metal","wood","fabric","rubber":
+					repeats = 3.0
+			mat.uv1_scale = Vector3(repeats,repeats,1.0)
 		else:
 			mat.uv1_scale = Vector3.ONE
 	match kind:
@@ -99,7 +105,7 @@ static func _texture(kind: String) -> Texture2D:
 	var broad := _noise_data(size,seed,0.018)
 	var fine := _noise_data(size,seed+43,0.19)
 	var pixels := PackedByteArray()
-	pixels.resize(size*size*3)
+	pixels.resize(size*size*4)
 	var inv := 1.0/float(size)
 	for y in size:
 		var v := y*inv
@@ -186,11 +192,12 @@ static func _texture(kind: String) -> Texture2D:
 					value = 0.91+0.075*cos(TAU*v*2.0)+(n-0.5)*0.04
 				"water":
 					value = 0.86+0.08*sin(TAU*(v*13.0+sin(TAU*u*2.0)*0.42))+(n-0.5)*0.08
-			var j := i*3
+			var j := i*4
 			pixels[j] = roundi(clampf(value+warmth,0,1)*255)
 			pixels[j+1] = roundi(clampf(value,0,1)*255)
 			pixels[j+2] = roundi(clampf(value-warmth,0,1)*255)
-	var image := Image.create_from_data(size,size,false,Image.FORMAT_RGB8,pixels)
+			pixels[j+3] = 255
+	var image := Image.create_from_data(size,size,false,Image.FORMAT_RGBA8,pixels)
 	image.generate_mipmaps()
 	var texture := ImageTexture.create_from_image(image)
 	_textures[kind] = texture
