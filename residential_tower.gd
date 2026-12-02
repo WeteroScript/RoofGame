@@ -151,8 +151,8 @@ func shell(height: float) -> void:
 	box(Vector3(0,STOREY*1.5,3.20),Vector3(9.6,STOREY,0.18),LINER,true)
 	# Fill only the service volumes around the staircase and elevator.
 	var shaft_height := height-0.20
-	box(Vector3(0.15,shaft_height/2,-4.75),Vector3(1.30,shaft_height,9.5),LINER,true)
-	box(Vector3(4.10,shaft_height/2,-4.75),Vector3(1.40,shaft_height,9.5),LINER,true)
+	box(Vector3(0.15,shaft_height/2,-5.10),Vector3(1.30,shaft_height,8.8),LINER,true)
+	box(Vector3(4.10,shaft_height/2,-5.10),Vector3(1.40,shaft_height,8.8),LINER,true)
 	box(Vector3(2.10,shaft_height/2,-6.40),Vector3(2.60,shaft_height,6.20),BASE,true)
 	box(Vector3(-2.65,shaft_height/2,-8.40),Vector3(4.30,shaft_height,2.20),LINER,true)
 	# Ceiling over the double-height reception and seating areas.
