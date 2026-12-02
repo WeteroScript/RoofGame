@@ -4,6 +4,11 @@ const MODEL_PATH := "res://sandbox_npc_animated.glb"
 var _anim: AnimationPlayer
 var _clips: Dictionary = {}
 var _active := ""
+var _grip: Node3D
+var _held := Node3D.new()
+var _held_item := ""
+var _action := ""
+var _action_time := 0.0
 var _fallback := Node3D.new()
 var _arms: Array[Node3D] = []
 var _elbows: Array[Node3D] = []
@@ -19,6 +24,8 @@ func _ready() -> void:
 			var model := scene.instantiate() as Node3D
 			if model != null:
 				add_child(model)
+				# The imported character faces +Z; movement convention is -Z.
+				model.rotation.y = PI
 				var players := model.find_children("*", "AnimationPlayer", true, false)
 				if not players.is_empty():
 					_anim = players[0] as AnimationPlayer
@@ -28,6 +35,17 @@ func _ready() -> void:
 							_clips[name] = clip
 							_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 					if _clips.size() == 3:
+						_install_actions()
+						var rigs := model.find_children("*", "Skeleton3D", true, false)
+						if not rigs.is_empty():
+							var skeleton := rigs[0] as Skeleton3D
+							if skeleton.find_bone("Hand_R") >= 0:
+								var attachment := BoneAttachment3D.new()
+								attachment.bone_name = "Hand_R"
+								skeleton.add_child(attachment)
+								_grip = attachment
+								_grip.add_child(_held)
+								_held.position = Vector3(-0.045,0,0.02)
 						update_motion(0.0, 0.0, false, true)
 						return
 				remove_child(model)
@@ -37,11 +55,23 @@ func _ready() -> void:
 	_build_fallback()
 
 
-func update_motion(delta: float, pace: float, running: bool, grounded: bool) -> void:
+func update_motion(delta: float, pace: float, running: bool, grounded: bool, climbing := false, vertical_speed := 0.0) -> void:
+	_action_time = maxf(0.0,_action_time-delta)
 	var moving := grounded and pace > 0.12
 	var name := "Run" if moving and running and pace > 2.1 else ("Walk" if moving else "Idle")
+	if climbing:
+		name = "Climb"
+	elif not grounded:
+		name = "Jump" if vertical_speed > 0.0 else "Fall"
+	elif _action_time > 0.0:
+		name = _action
+	elif not _held_item.is_empty() and _clips.has(name+"Hold"):
+		name += "Hold"
+	_held.visible = not climbing and not _held_item.is_empty()
 	if _anim != null:
-		var speed := clampf(pace / (3.6 if name == "Run" else 1.65), 0.65, 1.35) if moving else 1.0
+		var speed := clampf(pace / (3.6 if name.begins_with("Run") else 1.65), 0.65, 1.35) if name.begins_with("Walk") or name.begins_with("Run") else 1.0
+		if not _clips.has(name):
+			name = "Idle"
 		if _active != name:
 			_active = name
 			_anim.play(_clips[name], 0.15)
@@ -106,3 +136,123 @@ func _build_fallback() -> void:
 		_knees.append(knee)
 		_box(knee,Vector3(0,-0.18,0),Vector3(0.15,0.36,0.15),"#343e47")
 		_box(knee,Vector3(0,-0.425,-0.045),Vector3(0.16,0.13,0.26),"#252b30")
+	_grip = _joint(_elbows[1],Vector3(0,-0.30,0))
+	_grip.add_child(_held)
+	_held.rotation.z = PI/2
+
+
+func play_action(name: String, duration: float) -> void:
+	_action = name
+	_action_time = duration
+
+
+func _rot(x: float, y: float, z: float) -> Quaternion:
+	return Quaternion(Vector3.RIGHT,deg_to_rad(x))*Quaternion(Vector3.UP,deg_to_rad(y))*Quaternion(Vector3.BACK,deg_to_rad(z))
+
+
+func _pose(legs: Vector4, arms: Vector4, chest := 0.0) -> Dictionary:
+	return {
+		"UpperLeg_L":_rot(legs.x,0,0), "LowerLeg_L":_rot(legs.y,0,0),
+		"UpperLeg_R":_rot(legs.z,0,0), "LowerLeg_R":_rot(legs.w,0,0),
+		"Foot_L":_rot(-legs.x-legs.y,0,0), "Foot_R":_rot(-legs.z-legs.w,0,0),
+		"UpperArm_L":_rot(arms.x,0,-86), "LowerArm_L":_rot(0,arms.y,0),
+		"UpperArm_R":_rot(arms.z,0,86), "LowerArm_R":_rot(0,-arms.w,0),
+		"Spine":_rot(chest,0,0), "Chest":_rot(0,0,0), "Head":_rot(-chest,0,0),
+	}
+
+
+func _make_clip(library: AnimationLibrary, name: String, duration: float, poses: Array, looped := false) -> void:
+	var idle := _anim.get_animation(_clips["Idle"])
+	var clip := Animation.new()
+	clip.length = duration
+	clip.loop_mode = Animation.LOOP_LINEAR if looped else Animation.LOOP_NONE
+	for i in idle.get_track_count():
+		var path := idle.track_get_path(i)
+		var bone := String(path.get_subname(path.get_subname_count()-1)) if path.get_subname_count()>0 else ""
+		if idle.track_get_type(i) == Animation.TYPE_ROTATION_3D and poses[0].has(bone):
+			var track := clip.add_track(Animation.TYPE_ROTATION_3D)
+			clip.track_set_path(track,path)
+			for k in poses.size():
+				clip.rotation_track_insert_key(track,duration*k/float(poses.size()-1),poses[k][bone])
+		elif idle.track_get_type(i) == Animation.TYPE_POSITION_3D:
+			var track := clip.add_track(Animation.TYPE_POSITION_3D)
+			clip.track_set_path(track,path)
+			var rest: Vector3 = idle.track_get_key_value(i,0)
+			clip.position_track_insert_key(track,0.0,rest)
+			clip.position_track_insert_key(track,duration,rest)
+	library.add_animation(name,clip)
+	_clips[name] = "actions/"+name
+
+
+func _install_actions() -> void:
+	var library := AnimationLibrary.new()
+	_anim.add_animation_library("actions",library)
+	var rest := _pose(Vector4(1,-2,1,-2),Vector4(0,9,0,9))
+	var reach := _pose(Vector4(4,-8,4,-8),Vector4(-12,20,-72,35),-5)
+	var up := _pose(Vector4(12,-28,32,-55),Vector4(-43,30,-35,35),-5)
+	var fall := _pose(Vector4(6,-15,14,-27),Vector4(-15,20,-28,25),0)
+	var crouch := _pose(Vector4(30,-58,30,-58),Vector4(-24,30,-24,30),-8)
+	var climb_a := _pose(Vector4(55,-72,8,-20),Vector4(-155,30,-75,65),-8)
+	var climb_b := _pose(Vector4(8,-20,55,-72),Vector4(-75,65,-155,30),-8)
+	_make_clip(library,"Reach",0.48,[rest,reach,reach,rest])
+	_make_clip(library,"Equip",0.42,[rest,reach,rest])
+	_make_clip(library,"Jump",0.30,[crouch,up,up])
+	_make_clip(library,"Fall",0.28,[up,fall,fall])
+	_make_clip(library,"Land",0.25,[fall,crouch,rest])
+	_make_clip(library,"Climb",0.72,[climb_a,climb_b,climb_a],true)
+	# Keep the equipped hand in a comfortable carrying pose during locomotion.
+	for name in ["Idle","Walk","Run"]:
+		var clip := _anim.get_animation(_clips[name]).duplicate() as Animation
+		for i in clip.get_track_count():
+			var path := clip.track_get_path(i)
+			if clip.track_get_type(i) != Animation.TYPE_ROTATION_3D or path.get_subname_count()==0:
+				continue
+			var bone := String(path.get_subname(path.get_subname_count()-1))
+			if bone not in ["UpperArm_R","LowerArm_R"]:
+				continue
+			for k in range(clip.track_get_key_count(i)-1,-1,-1):
+				clip.track_remove_key(i,k)
+			var pose := _rot(-24,0,86) if bone == "UpperArm_R" else _rot(0,-48,0)
+			clip.rotation_track_insert_key(i,0.0,pose)
+			clip.rotation_track_insert_key(i,clip.length,pose)
+		library.add_animation(name+"Hold",clip)
+		_clips[name+"Hold"] = "actions/"+name+"Hold"
+
+
+func equip_item(item: String) -> void:
+	_held_item = item
+	for child in _held.get_children():
+		_held.remove_child(child)
+		child.queue_free()
+	if item.is_empty():
+		return
+	# All dimensions are local to the hand, not the camera.
+	var handles := {"screwdriver":"#d28a3e","hex_key":"#8c969b","bit_driver":"#d6a64c","pliers":"#b44b39","ratchet":"#939fa5","lockpick":"#536875","hook":"#657783","rake":"#64747c","diamond":"#526572","probe":"#517f88"}
+	var metal := "#c4d2d3"
+	var color: String = handles.get(item,"#536875")
+	match item:
+		"pliers":
+			for side in [-1,1]:
+				_box(_held,Vector3(side*0.026,0,-0.035),Vector3(0.035,0.035,0.12),color)
+				_box(_held,Vector3(side*0.018,0,0.063),Vector3(0.025,0.034,0.09),metal)
+		"hex_key":
+			_box(_held,Vector3(0,0,0.045),Vector3(0.026,0.026,0.20),metal)
+			_box(_held,Vector3(0.045,0,0.14),Vector3(0.095,0.026,0.026),metal)
+		"ratchet":
+			_box(_held,Vector3(0,0,0.02),Vector3(0.038,0.035,0.22),color)
+			_box(_held,Vector3(0,0,0.13),Vector3(0.08,0.04,0.075),metal)
+		_:
+			_box(_held,Vector3(0,0,-0.025),Vector3(0.044,0.04,0.12),color)
+			_box(_held,Vector3(0,0,0.09),Vector3(0.016,0.016,0.16),metal)
+			match item:
+				"hook":
+					_box(_held,Vector3(0.025,0,0.17),Vector3(0.055,0.016,0.016),metal)
+				"rake":
+					for i in 3:
+						_box(_held,Vector3(0.018,0,0.12+i*0.024),Vector3(0.035,0.016,0.012),metal)
+				"diamond":
+					_box(_held,Vector3(0,0,0.17),Vector3(0.045,0.018,0.04),metal)
+				"bit_driver":
+					_box(_held,Vector3(0,0,0.16),Vector3(0.028,0.028,0.05),metal)
+				"probe":
+					_box(_held,Vector3(0,0,0.19),Vector3(0.012,0.012,0.07),metal)
