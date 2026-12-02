@@ -5,6 +5,8 @@ const Materials = preload("res://surface_materials.gd")
 const MODEL_PATH := "res://sandbox_npc_animated.glb"
 var _visual_root := Node3D.new()
 var _anim: AnimationPlayer
+var _skeleton: Skeleton3D
+var _grip_target: Node3D
 var _clips: Dictionary = {}
 var _active := ""
 var _grip: Node3D
@@ -21,7 +23,9 @@ var _phase := 0.0
 var _amount := 0.0
 
 func _ready() -> void:
+	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
+	process_priority = 20
 	if ResourceLoader.exists(MODEL_PATH, "PackedScene"):
 		var scene := load(MODEL_PATH) as PackedScene
 		if scene != null:
@@ -43,6 +47,7 @@ func _ready() -> void:
 						var rigs := model.find_children("*", "Skeleton3D", true, false)
 						if not rigs.is_empty():
 							var skeleton := rigs[0] as Skeleton3D
+							_skeleton = skeleton
 							if skeleton.find_bone("Hand_R") >= 0:
 								var attachment := BoneAttachment3D.new()
 								attachment.bone_name = "Hand_R"
@@ -76,7 +81,7 @@ func update_motion(delta: float, pace: float, running: bool, grounded: bool, cli
 		name = _action
 	elif not _held_item.is_empty() and _clips.has(name+"Hold"):
 		name += "Hold"
-	_held.visible = not climbing and not prone and not _held_item.is_empty()
+	_held.visible = not climbing and not prone and not is_instance_valid(_grip_target) and not _held_item.is_empty()
 	if _anim != null:
 		var speed := clampf(pace / (3.6 if name.begins_with("Run") else 1.65), 0.65, 1.35) if name.begins_with("Walk") or name.begins_with("Run") else 1.0
 		if not _clips.has(name):
@@ -288,3 +293,43 @@ func equip_item(item: String) -> void:
 					_box(_held,Vector3(0,0,0.16),Vector3(0.028,0.028,0.05),metal)
 				"probe":
 					_box(_held,Vector3(0,0,0.19),Vector3(0.012,0.012,0.07),metal)
+
+
+func set_grip_target(target: Node3D) -> void:
+	_grip_target = target
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_grip_target) or not is_instance_valid(_skeleton):
+		return
+	var upper := _skeleton.find_bone("UpperArm_R")
+	var lower := _skeleton.find_bone("LowerArm_R")
+	var hand := _skeleton.find_bone("Hand_R")
+	if upper<0 or lower<0 or hand<0:
+		return
+	var a := _skeleton.get_bone_global_pose(upper)
+	var b := _skeleton.get_bone_global_pose(lower)
+	var c := _skeleton.get_bone_global_pose(hand)
+	var target := _skeleton.to_local(_grip_target.global_position)
+	var l1 := a.origin.distance_to(b.origin)
+	var l2 := b.origin.distance_to(c.origin)
+	if minf(l1,l2)<0.001:
+		return
+	var aim := target-a.origin
+	if aim.length()<0.001:
+		return
+	var direction := aim.normalized()
+	var distance := clampf(aim.length(),absf(l1-l2)+0.001,l1+l2-0.001)
+	var along := (l1*l1-l2*l2+distance*distance)/(2.0*distance)
+	var bend := b.origin-a.origin
+	bend -= direction*bend.dot(direction)
+	if bend.length_squared()<0.0001:
+		bend = direction.cross(Vector3.UP)
+		if bend.length_squared()<0.0001:
+			bend = Vector3.RIGHT
+	var elbow := a.origin+direction*along+bend.normalized()*sqrt(maxf(0.0,l1*l1-along*along))
+	var wrist := a.origin+direction*distance
+	var upper_rotation := Quaternion((b.origin-a.origin).normalized(),(elbow-a.origin).normalized())
+	var lower_rotation := Quaternion((c.origin-b.origin).normalized(),(wrist-elbow).normalized())
+	_skeleton.set_bone_global_pose(upper,Transform3D(Basis(upper_rotation)*a.basis,a.origin))
+	_skeleton.set_bone_global_pose(lower,Transform3D(Basis(lower_rotation)*b.basis,elbow))
+	_skeleton.set_bone_global_pose(hand,Transform3D(Basis(lower_rotation)*c.basis,wrist))
