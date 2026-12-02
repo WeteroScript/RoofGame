@@ -6,6 +6,7 @@ var opened := false
 var width := 1.5
 var rest_angle := 0.0
 var roof := false
+var glazed := false
 var lock_stage := 0
 var _padlock: Node3D
 
@@ -16,7 +17,19 @@ func _ready() -> void:
 	var trim := StandardMaterial3D.new()
 	trim.albedo_color = Color("#a99d81")
 	trim.metallic = 0.55
-	_part(Vector3(width, 2.13, 0.085), Vector3(width / 2, 1.065, 0), paint)
+	if glazed:
+		paint.albedo_color = Color("#36434a")
+		var pane := StandardMaterial3D.new()
+		pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pane.albedo_color = Color(0.55,0.69,0.75,0.32)
+		pane.roughness = 0.25
+		_part(Vector3(width-0.16,1.93,0.035),Vector3(width/2,1.09,0),pane)
+		for x in [0.045,width-0.045]:
+			_part(Vector3(0.09,2.13,0.085),Vector3(x,1.065,0),paint)
+		for y in [0.06,1.07,2.075]:
+			_part(Vector3(width,0.11,0.085),Vector3(width/2,y,0),paint)
+	else:
+		_part(Vector3(width, 2.13, 0.085), Vector3(width / 2, 1.065, 0), paint)
 	if roof:
 		_part(Vector3(0.23, 0.045, 0.15), Vector3(width - 0.19, 1.0, 0.0), trim)
 		for side in [-1, 1]:
@@ -29,6 +42,11 @@ func _ready() -> void:
 	add_child(collider)
 	if roof:
 		_build_padlock()
+	elif glazed:
+		for side in [-1,1]:
+			for y in [0.91,1.22]:
+				_part(Vector3(0.065,0.045,0.13),Vector3(width-0.13,y,side*0.072),trim)
+			_part(Vector3(0.045,0.36,0.045),Vector3(width-0.13,1.065,side*0.135),trim)
 	else:
 		var panel := StandardMaterial3D.new()
 		panel.albedo_color = Color("#47796d")
