@@ -46,10 +46,9 @@ func set_action_available(available: bool) -> void:
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
-        # Inventory occupies the upper-right; touch selection must not rotate the camera.
-        if event.pressed and event.position.y < 116.0 and event.position.x > size.x - 342.0:
-            var slot := 0 if event.position.x < size.x - 178.0 else 1
-            player.call("select_slot", slot)
+        # Open the inventory button before processing camera or joystick input.
+        if event.pressed and event.position.y >= 12.0 and event.position.y < 76.0 and event.position.x > size.x - 282.0 and event.position.x < size.x - 12.0:
+            player.call("toggle_inventory")
             get_viewport().set_input_as_handled()
             return
         if event.pressed:
