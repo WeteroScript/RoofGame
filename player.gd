@@ -30,6 +30,7 @@ var _ride_panel := VBoxContainer.new()
 var _speed_label := Label.new()
 var _load_label := Label.new()
 var _load_bar := ProgressBar.new()
+var _load_fill := StyleBoxFlat.new()
 var _injury_label := Label.new()
 var _injury_tint := ColorRect.new()
 var _injury_left := 0.0
@@ -482,6 +483,11 @@ func _build_hud() -> void:
 	_ride_panel.add_child(_load_label)
 	_load_bar.custom_minimum_size = Vector2(316,20)
 	_load_bar.show_percentage = false
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("#35434b")
+	_load_bar.add_theme_stylebox_override("background",track)
+	_load_fill.bg_color = Color("#6de1b0")
+	_load_bar.add_theme_stylebox_override("fill",_load_fill)
 	_ride_panel.add_child(_load_bar)
 	_ride_panel.hide()
 	layer.add_child(_hint)
@@ -778,7 +784,7 @@ func leave_train() -> void:
 	if not is_instance_valid(ride_train) or not ride_train.stopped:
 		return
 	var x := clampf(global_position.x,ride_train.global_position.x-46,ride_train.global_position.x+46)
-	global_position = Vector3(x,0.28,151)
+	global_position = Vector3(x,0.28,152.4)
 	ride_train = null
 	_ride_rope = false
 	_ride_panel.hide()
@@ -806,8 +812,9 @@ func _update_ride(delta: float) -> void:
 	_ride_panel.visible = moving and not _inventory_open
 	_update_ride_wind(moving,float(ride_train.speed))
 	_speed_label.text = "%d км/ч" % roundi(ride_train.speed*3.6)
-	_load_label.text = "Игровое сопротивление: %d %%  %s" % [roundi(_ride_load),"· верёвка" if _ride_rope else ""]
+	_load_label.text = "Сопротивление воздуха: %d %%  %s" % [roundi(_ride_load),"· верёвка" if _ride_rope else ""]
 	_load_bar.value = _ride_load
+	_load_fill.bg_color = Color("#e45c56") if _ride_load>85.0 else (Color("#e6b96b") if _ride_load>70.0 else Color("#6de1b0"))
 	_hint.text = ""
 	var can_use := false
 	if not _inventory_open:
