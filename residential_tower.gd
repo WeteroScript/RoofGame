@@ -325,6 +325,7 @@ func door(at: Vector3, rooftop: bool, glazed := false) -> void:
 	var entry := Door.new()
 	entry.position = origin+at
 	entry.roof = rooftop
+	entry.lock_profile = "residential"
 	entry.glazed = glazed
 	world.add_child(entry)
 
