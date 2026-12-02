@@ -299,9 +299,11 @@ func _physics_process(delta: float) -> void:
 		_step_distance = 0.0
 	_bob = lerpf(_bob, 0.012 if walking else 0.0, minf(1.0, delta * 10.0))
 	var actual_pace := horizontal_distance / maxf(delta,0.001) if walking else 0.0
-	if _third_person and walking and horizontal_distance > 0.001:
-		var direction := global_transform.basis.inverse()*Vector3(moved.x,0,moved.z)
-		_avatar.rotation.y = lerp_angle(_avatar.rotation.y,atan2(-direction.x,-direction.z),minf(1.0,delta*12.0))
+	# Face the intended camera-relative movement, not the displacement left
+	# after collisions, floor snapping or a moving platform.
+	if _third_person and stick.length_squared() > 0.01:
+		var heading := atan2(-stick.x,-stick.y)
+		_avatar.rotation.y = lerp_angle(_avatar.rotation.y,heading,1.0-exp(-delta*18.0))
 	_avatar.update_motion(delta,actual_pace,running,is_on_floor(),false,velocity.y)
 	if global_position.y < -12.0:
 		global_transform = _spawn
