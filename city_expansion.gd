@@ -242,7 +242,7 @@ func shop(at: Vector3) -> void:
 	for i in catalog.size():
 		var item: String = catalog[i]
 		var title := Tools.label_for(item)
-		var stage_label := "Защита замка" if i < Tools.COVER.size() else "Механизм замка"
+		var stage_label := "Уже в инвентаре"
 		var x := -6.0 + (i % 5) * 3.0
 		var z := -3.1 if i < 5 else 0.9
 		var stand := at+Vector3(x,0.72,z)
