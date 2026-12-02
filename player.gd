@@ -95,7 +95,7 @@ func _ready() -> void:
 	_sight.add_exception(self)
 	add_child(_sight)
 	_sight.position.y = EYE_HEIGHT
-	_camera_probe.radius = 0.18
+	_camera_probe.radius = 0.26
 	add_child(_avatar)
 	_avatar.hide()
 	_camera.add_child(_tool_view)
@@ -171,6 +171,14 @@ func _update_camera() -> void:
 	var hit := space.intersect_ray(ray)
 	if not hit.is_empty():
 		fraction = minf(fraction,maxf(0.0,(start.distance_to(hit["position"])-0.20)/motion.length()))
+	# Cast motion ignores an initial overlap. Validate the final position too,
+	# so a camera beside a parapet cannot end inside the bridge wall.
+	query.motion = Vector3.ZERO
+	for i in 5:
+		query.transform.origin = start+motion*fraction
+		if space.intersect_shape(query,1).is_empty():
+			break
+		fraction *= 0.5
 	_camera.position = pivot+offset*fraction
 	_avatar.visible = offset.length()*fraction > 0.85
 
