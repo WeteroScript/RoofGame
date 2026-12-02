@@ -83,7 +83,7 @@ func _daylight() -> void:
 	sunlight.light_energy = 0.42
 	sunlight.shadow_enabled = true
 	sunlight.directional_shadow_max_distance = 100
-	sunlight.shadow_bias = 0.08
+	sunlight.shadow_bias = 0.15
 	sunlight.shadow_normal_bias = 1.0
 	add_child(sunlight)
 
