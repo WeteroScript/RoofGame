@@ -11,6 +11,7 @@ const STEP_HEIGHT := 0.42
 const TouchControls = preload("res://touch_controls.gd")
 const InventoryHud = preload("res://inventory_hud.gd")
 const GameAudio = preload("res://game_audio.gd")
+const Materials = preload("res://surface_materials.gd")
 const PlayerAvatar = preload("res://player_avatar.gd")
 const THIRD_DISTANCE := 3.2
 var _third_person := false
@@ -487,10 +488,14 @@ func select_item(item_id: String) -> void:
 func _hand_box(size: Vector3, at: Vector3, tint: Color, parent: Node3D = null) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
-	mat.roughness = 0.43
-	mat.metallic = 0.5
+	var family := "metal"
+	if tint == Color("#b48b69"):
+		family = "plain"
+	elif tint == Color("#343e47"):
+		family = "fabric"
+	elif tint in [Color("#d28a3e"),Color("#536875")]:
+		family = "rubber"
+	var mat := Materials.surface(family,tint,false)
 	var piece := MeshInstance3D.new()
 	piece.mesh = mesh
 	piece.material_override = mat
