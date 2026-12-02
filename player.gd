@@ -18,14 +18,14 @@ var _touch_controls
 var _inventory_hud: Control
 var _tool_view := Node3D.new()
 var _equip_progress := 1.0
-var _items := {"screwdriver": true, "lockpick": true}
+var _items := {}
+var _inventory_open := false
 var _lock_game: Control
 var _climbing := false
 var _fps := Label.new()
 var _hint := Label.new()
 var _fps_interval := 0.0
 const LockTools = preload("res://lock_tools.gd")
-var lock_slots := ["screwdriver", "lockpick"]
 var selected_item := ""
 var _pitch := 0.0
 var _spawn: Transform3D
@@ -39,6 +39,8 @@ var _looking := true
 func _ready() -> void:
 	add_to_group("player")
 	_spawn = global_transform
+	for item in LockTools.item_ids():
+		_items[item] = true
 	if not OS.has_feature("mobile"):
 		_bind("roof_left", [KEY_A, KEY_LEFT])
 		_bind("roof_right", [KEY_D, KEY_RIGHT])
@@ -101,16 +103,17 @@ func press_use() -> void:
 	_use_queued = true
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if _lock_game != null or _climbing or OS.has_feature("mobile"):
+func _input(event: InputEvent) -> void:
+	if OS.has_feature("mobile") or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_1:
-			select_slot(0)
-			return
-		if event.keycode == KEY_2:
-			select_slot(1)
-			return
+	if event.keycode == KEY_I or (event.keycode == KEY_ESCAPE and _inventory_open):
+		toggle_inventory()
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _inventory_open or _lock_game != null or _climbing or OS.has_feature("mobile"):
+		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_looking = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -133,7 +136,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if _climbing:
 		return
-	var captured := _looking and _lock_game == null
+	var captured := _looking and _lock_game == null and not _inventory_open
 	var stick := Vector2.ZERO
 	if captured:
 		stick = _touch_controls.movement if _touch_controls != null else Input.get_vector("roof_left", "roof_right", "roof_forward", "roof_back")
@@ -255,20 +258,31 @@ func has_item(item_id: String) -> bool:
 
 
 func acquire_item(item_id: String) -> void:
-	var stage := LockTools.stage_for(item_id)
-	if stage < 0:
+	if LockTools.stage_for(item_id) < 0:
 		return
 	_items[item_id] = true
-	lock_slots[stage] = item_id
 	if selected_item != item_id:
-		select_slot(stage)
+		select_item(item_id)
 
 
-func select_slot(index: int) -> void:
-	if index < 0 or index >= lock_slots.size():
+func toggle_inventory() -> void:
+	if _lock_game != null or _climbing or not is_instance_valid(_inventory_hud):
 		return
-	var item_id: String = lock_slots[index]
-	if item_id.is_empty() or not has_item(item_id):
+	_inventory_open = not _inventory_open
+	_inventory_hud.call("set_open", _inventory_open)
+	_jump_queued = false
+	_use_queued = false
+	if _touch_controls != null:
+		_touch_controls.reset_controls()
+		_touch_controls.set_process_input(not _inventory_open)
+		_touch_controls.visible = not _inventory_open
+	else:
+		_looking = not _inventory_open
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _inventory_open else Input.MOUSE_MODE_CAPTURED
+
+
+func select_item(item_id: String) -> void:
+	if not has_item(item_id):
 		return
 	selected_item = "" if selected_item == item_id else item_id
 	_rebuild_hand_item()
@@ -319,7 +333,7 @@ func _process(delta: float) -> void:
 		_tool_view.position.y = -0.45 - (1.0 - _equip_progress) * 0.46
 
 func play_lock(stage: int, complete: Callable) -> void:
-	if _lock_game != null:
+	if _lock_game != null or _inventory_open:
 		return
 	var game := preload("res://lock_game.gd").new()
 	game.stage = stage
@@ -329,6 +343,7 @@ func play_lock(stage: int, complete: Callable) -> void:
 	if _touch_controls != null:
 		_touch_controls.reset_controls()
 		_touch_controls.set_process_input(false)
+		_touch_controls.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_inventory_hud.get_parent().add_child(game)
 	game.finished.connect(func(won: bool):
@@ -337,6 +352,7 @@ func play_lock(stage: int, complete: Callable) -> void:
 		_inventory_hud.show()
 		if _touch_controls != null:
 			_touch_controls.set_process_input(true)
+			_touch_controls.show()
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		if won:
