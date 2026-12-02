@@ -16,6 +16,10 @@ const THIRD_DISTANCE := 3.2
 var _third_person := false
 var _avatar := PlayerAvatar.new()
 var _camera_probe := SphereShape3D.new()
+var _clearance_probe := CapsuleShape3D.new()
+var _last_clear_position := Vector3.ZERO
+var _has_clear_position := false
+var _stuck_time := 0.0
 var _camera_button: Button
 var _step_distance := 0.0
 var _climb_sound_timer := 0.0
@@ -73,6 +77,10 @@ func _ready() -> void:
 	collider.position.y = capsule.height * 0.5
 	add_child(collider)
 
+	_clearance_probe.height = 1.58
+	_clearance_probe.radius = 0.27
+	safe_margin = 0.006
+	max_slides = 8
 	floor_snap_length = 0.26
 	floor_constant_speed = true
 	floor_max_angle = deg_to_rad(48.0)
@@ -256,13 +264,15 @@ func _physics_process(delta: float) -> void:
 	var grounded := is_on_floor()
 	var horizontal_motion := Vector3(velocity.x, 0, velocity.z) * delta
 	var fall_speed := velocity.y
+	var position_before := global_position
 	move_and_slide()
 	if not grounded and is_on_floor() and fall_speed < -1.6:
 		GameAudio.play_ui(self, "land", clampf(-17.0-fall_speed*0.8,-16.0,-5.0))
 		_avatar.play_action("Land",0.25)
 		_jump_visual = -0.25
-	if grounded and is_on_wall() and horizontal_motion.length_squared() > 0.0001:
+	if grounded and is_on_wall() and horizontal_motion.length_squared() > 0.0001 and velocity.y <= 0.0:
 		_try_step_up(horizontal_motion)
+	_recover_overlap(delta,position_before,not stick.is_zero_approx())
 
 	var walking := is_on_floor() and not stick.is_zero_approx()
 	var pace := Vector2(velocity.x, velocity.z).length()
@@ -286,6 +296,8 @@ func _physics_process(delta: float) -> void:
 	_avatar.update_motion(delta,actual_pace,running,is_on_floor(),false,velocity.y)
 	if global_position.y < -12.0:
 		global_transform = _spawn
+		_has_clear_position = false
+		_stuck_time = 0.0
 		velocity = Vector3.ZERO
 		_pitch = 0.0
 		_camera.rotation.x = 0.0
@@ -295,27 +307,70 @@ func _physics_process(delta: float) -> void:
 
 
 func _try_step_up(horizontal_motion: Vector3) -> void:
-	# Only climb surfaces a little above the feet; walls and chest-high objects stay solid.
-	var ahead := global_position + horizontal_motion.normalized() * 0.36
-	var query := PhysicsRayQueryParameters3D.create(
-		ahead + Vector3.UP * (STEP_HEIGHT + 0.15),
-		ahead - Vector3.UP * 0.10
-	)
+	# Test all three segments with the real capsule before committing a step.
+	# In particular, never teleport vertically when the forward path is blocked.
+	var direction := horizontal_motion.normalized()
+	var ahead := global_position+direction*0.36
+	var query := PhysicsRayQueryParameters3D.create(ahead+Vector3.UP*(STEP_HEIGHT+0.12),ahead-Vector3.UP*0.10)
 	query.exclude = [get_rid()]
+	query.collision_mask = collision_mask
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return
 	var surface: Vector3 = hit["position"]
 	var normal: Vector3 = hit["normal"]
-	var rise := surface.y - global_position.y
-	if rise < 0.07 or rise > STEP_HEIGHT or normal.dot(Vector3.UP) < cos(floor_max_angle):
+	var rise := surface.y-global_position.y
+	if rise < 0.07 or rise > STEP_HEIGHT or normal.dot(Vector3.UP)<cos(floor_max_angle):
 		return
-	var vertical := Vector3.UP * (rise + 0.03)
-	if test_move(global_transform, vertical):
+	var up := Vector3.UP*(rise+0.045)
+	var raised := global_transform.translated(up)
+	if test_move(global_transform,up) or test_move(raised,horizontal_motion):
 		return
-	if test_move(global_transform.translated(vertical), horizontal_motion):
+	var forward_pose := raised.translated(horizontal_motion)
+	var down := Vector3.DOWN*(rise+0.055)
+	var contact := KinematicCollision3D.new()
+	if not test_move(forward_pose,down,contact):
 		return
-	global_position += vertical
+	if contact.get_normal().dot(Vector3.UP)<cos(floor_max_angle):
+		return
+	global_transform = forward_pose.translated(contact.get_travel())
+	apply_floor_snap()
+
+
+func _inside_solid(at: Vector3) -> bool:
+	# Use a slightly smaller capsule lifted above the foot contact to ignore
+	# normal floor/stair contacts while detecting genuine body penetration.
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _clearance_probe
+	query.transform = Transform3D(Basis.IDENTITY,at+Vector3.UP*0.94)
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+
+
+func _recover_overlap(delta: float, previous: Vector3, wants_move: bool) -> void:
+	# Keep the latest clear grounded position. Never recover merely because
+	# the player presses against an ordinary wall.
+	var travelled := Vector2(global_position.x-previous.x,global_position.z-previous.z).length()
+	if wants_move and travelled < 0.004:
+		_stuck_time += delta
+	else:
+		_stuck_time = 0.0
+	if _stuck_time < 0.25:
+		if is_on_floor() and (not _has_clear_position or global_position.distance_to(_last_clear_position)>0.12):
+			if not _inside_solid(global_position):
+				_last_clear_position = global_position
+				_has_clear_position = true
+		return
+	if not _inside_solid(global_position):
+		_stuck_time = 0.0
+		return
+	# Recover only to a recently visited clear pose nearby, not across the map.
+	if _has_clear_position and global_position.distance_to(_last_clear_position)<1.25 and not _inside_solid(_last_clear_position):
+		global_position = _last_clear_position
+		velocity = Vector3.ZERO
+		apply_floor_snap()
+	_stuck_time = 0.0
 
 
 func _update_interaction(captured: bool) -> void:
@@ -532,6 +587,8 @@ func climb(points: Array[Vector3], facing := Vector3.FORWARD) -> void:
 	if _climbing:
 		return
 	_climbing = true
+	_has_clear_position = false
+	_stuck_time = 0.0
 	_climb_facing = facing
 	_climb_visual_phase = 0.0
 	_tool_view.hide()
