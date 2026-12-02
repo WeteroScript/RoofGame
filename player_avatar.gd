@@ -3,6 +3,7 @@ extends Node3D
 const Materials = preload("res://surface_materials.gd")
 ## Visual-only avatar; the player capsule still controls movement and collision.
 const MODEL_PATH := "res://sandbox_npc_animated.glb"
+var _visual_root := Node3D.new()
 var _anim: AnimationPlayer
 var _clips: Dictionary = {}
 var _active := ""
@@ -20,12 +21,13 @@ var _phase := 0.0
 var _amount := 0.0
 
 func _ready() -> void:
+	add_child(_visual_root)
 	if ResourceLoader.exists(MODEL_PATH, "PackedScene"):
 		var scene := load(MODEL_PATH) as PackedScene
 		if scene != null:
 			var model := scene.instantiate() as Node3D
 			if model != null:
-				add_child(model)
+				_visual_root.add_child(model)
 				# The imported character faces +Z; movement convention is -Z.
 				model.rotation.y = PI
 				var players := model.find_children("*", "AnimationPlayer", true, false)
@@ -50,26 +52,31 @@ func _ready() -> void:
 								_held.position = Vector3(-0.045,0,0.02)
 						update_motion(0.0, 0.0, false, true)
 						return
-				remove_child(model)
+				_visual_root.remove_child(model)
 				model.queue_free()
 				_anim = null
 	# Keep third-person usable until the animated GLB is added to the repository.
 	_build_fallback()
 
 
-func update_motion(delta: float, pace: float, running: bool, grounded: bool, climbing := false, vertical_speed := 0.0) -> void:
+func update_motion(delta: float, pace: float, running: bool, grounded: bool, climbing := false, vertical_speed := 0.0, crawling := false) -> void:
 	_action_time = maxf(0.0,_action_time-delta)
+	var prone := crawling and not climbing
+	_visual_root.rotation.x = lerpf(_visual_root.rotation.x,-PI/2 if prone else 0.0,minf(1.0,delta*12.0))
+	_visual_root.position = _visual_root.position.lerp(Vector3(0,0.30,0.82) if prone else Vector3.ZERO,minf(1.0,delta*12.0))
 	var moving := grounded and pace > 0.12
 	var name := "Run" if moving and running and pace > 2.1 else ("Walk" if moving else "Idle")
 	if climbing:
 		name = "Climb"
 	elif not grounded:
 		name = "Jump" if vertical_speed > 0.0 else "Fall"
+	elif prone:
+		name = "Crawl" if moving else "CrawlIdle"
 	elif _action_time > 0.0:
 		name = _action
 	elif not _held_item.is_empty() and _clips.has(name+"Hold"):
 		name += "Hold"
-	_held.visible = not climbing and not _held_item.is_empty()
+	_held.visible = not climbing and not prone and not _held_item.is_empty()
 	if _anim != null:
 		var speed := clampf(pace / (3.6 if name.begins_with("Run") else 1.65), 0.65, 1.35) if name.begins_with("Walk") or name.begins_with("Run") else 1.0
 		if not _clips.has(name):
@@ -77,7 +84,7 @@ func update_motion(delta: float, pace: float, running: bool, grounded: bool, cli
 		if _active != name:
 			_active = name
 			_anim.play(_clips[name], 0.15)
-		_anim.speed_scale = speed
+		_anim.speed_scale = 0.0 if climbing and delta<=0.0 else speed
 		return
 	if _legs.size() != 2:
 		return
@@ -124,7 +131,7 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, tint: String) -> void:
 
 
 func _build_fallback() -> void:
-	add_child(_fallback)
+	_visual_root.add_child(_fallback)
 	_box(_fallback,Vector3(0,1.18,0),Vector3(0.42,0.50,0.24),"#54646c")
 	_box(_fallback,Vector3(0,0.89,0),Vector3(0.34,0.19,0.23),"#343e47")
 	_box(_fallback,Vector3(0,1.48,0),Vector3(0.12,0.15,0.13),"#b48b69")
@@ -211,6 +218,11 @@ func _install_actions() -> void:
 	_make_clip(library,"Climb",0.72,[climb_a,climb_b,climb_a],true)
 	var ride := _pose(Vector4(22,-38,22,-38),Vector4(-27,38,-27,38),-5)
 	_make_clip(library,"Ride",1.0,[ride,ride],true)
+	var crawl_idle := _pose(Vector4(4,-12,4,-12),Vector4(-110,45,-110,45),0)
+	var crawl_a := _pose(Vector4(12,-36,3,-8),Vector4(-125,35,-80,60),0)
+	var crawl_b := _pose(Vector4(3,-8,12,-36),Vector4(-80,60,-125,35),0)
+	_make_clip(library,"CrawlIdle",1.0,[crawl_idle,crawl_idle],true)
+	_make_clip(library,"Crawl",0.9,[crawl_a,crawl_b,crawl_a],true)
 	# Keep the equipped hand in a comfortable carrying pose during locomotion.
 	for name in ["Idle","Walk","Run"]:
 		var clip := _anim.get_animation(_clips[name]).duplicate() as Animation
