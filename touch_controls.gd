@@ -51,6 +51,11 @@ func _input(event: InputEvent) -> void:
             player.call("toggle_inventory")
             get_viewport().set_input_as_handled()
             return
+        # The camera button sits directly below the inventory; do not start a look gesture.
+        if event.pressed and event.position.y >= 88.0 and event.position.y < 144.0 and event.position.x > size.x - 192.0 and event.position.x < size.x - 12.0:
+            player.call("toggle_camera")
+            get_viewport().set_input_as_handled()
+            return
         if event.pressed:
             _touch_down(event.index, event.position)
         else:
