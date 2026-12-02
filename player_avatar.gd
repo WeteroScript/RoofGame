@@ -235,6 +235,15 @@ func equip_item(item: String) -> void:
 		child.queue_free()
 	if item.is_empty():
 		return
+	if item == "rope":
+		var coil := TorusMesh.new()
+		coil.inner_radius = 0.035
+		coil.outer_radius = 0.075
+		var visual := MeshInstance3D.new()
+		visual.mesh = coil
+		visual.material_override = Materials.surface("fabric",Color("#beae8e"),false)
+		_held.add_child(visual)
+		return
 	# All dimensions are local to the hand, not the camera.
 	var handles := {"screwdriver":"#d28a3e","hex_key":"#8c969b","bit_driver":"#d6a64c","pliers":"#b44b39","ratchet":"#939fa5","lockpick":"#536875","hook":"#657783","rake":"#64747c","diamond":"#526572","probe":"#517f88"}
 	var metal := "#c4d2d3"
