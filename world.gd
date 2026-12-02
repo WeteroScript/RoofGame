@@ -6,6 +6,7 @@ const HOUSES := {
 	16: preload("res://buildings/house_16.tscn"),
 }
 const Player = preload("res://player.gd")
+const Materials = preload("res://surface_materials.gd")
 
 enum Surface { PAVEMENT, LAWN, CURB, PATH, PLAYGROUND, ROAD, BUILDING }
 
@@ -56,8 +57,8 @@ func _add_house(floor_count: int, at: Vector3, yaw: float, house_name := "") -> 
 
 func _daylight() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#698fa8")
-	sky_mat.sky_horizon_color = Color("#afc3cb")
+	sky_mat.sky_top_color = Color("#779fc0")
+	sky_mat.sky_horizon_color = Color("#d0dce1")
 	sky_mat.ground_horizon_color = Color("#d2ceba")
 	sky_mat.ground_bottom_color = Color("#787968")
 	sky_mat.sun_angle_max = 3.2
@@ -67,8 +68,8 @@ func _daylight() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#d6e1e6")
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color("#dfe8f1")
+	env.ambient_light_energy = 0.64
 	env.fog_enabled = true
 	env.fog_density = 0.00085
 	env.fog_light_color = Color("#abbaaf")
@@ -79,7 +80,7 @@ func _daylight() -> void:
 	sunlight.name = "AfternoonSun"
 	sunlight.rotation_degrees = Vector3(-38, 36, 0)
 	sunlight.light_color = Color("#ffead6")
-	sunlight.light_energy = 0.23
+	sunlight.light_energy = 0.42
 	sunlight.shadow_enabled = true
 	sunlight.directional_shadow_max_distance = 130
 	add_child(sunlight)
@@ -138,18 +139,57 @@ func _primitive(kind: String) -> Mesh:
 	return _primitives[kind]
 
 
+# Keep explicit semantic groups; do not infer material from brightness.
+func _surface_family(paint: String, primitive: String) -> String:
+	if primitive == "leaves":
+		return "foliage"
+	match paint:
+		"#50555a","#848580","#555d62":
+			return "asphalt"
+		"#c9bfab","#cfac87","#b9b6a7","#c4c0af":
+			return "paving"
+		"#85815f","#b6a17a","#d9bd88","#66635c":
+			return "soil"
+		"#89905e","#5d774f":
+			return "grass"
+		"#68685a","#666855":
+			return "bark"
+		"#b7b6a5","#99988b","#7e8580","#928d80","#a9a69a","#a9a99a","#b0a596","#afad9d","#afa08e","#cbb391","#7e8178":
+			return "concrete"
+		"#ceab82","#dedbd1","#d2cac0":
+			return "plaster"
+		"#94614e":
+			return "brick"
+		"#777974","#ae9374":
+			return "porcelain"
+		"#d0c8b7","#626667":
+			return "stone"
+		"#464b50","#424950","#78817a","#616967":
+			return "membrane"
+		"#90684c","#916c50","#be9762","#664c3d","#654c3d","#79695e":
+			return "wood"
+		"#705249","#3d4140","#44494b":
+			return "rubber"
+		"#536671","#77888d","#78949a","#536a73","#547580","#648692","#3b5d71","#42677b","#57768a","#527284","#80929a","#3d708b","#408587","#31556d","#557786","#7198aa","#527675","#34576a":
+			return "glass"
+		"#505d58","#607065","#535a55","#697375","#4a5355","#465c57","#4d625e","#9ca8a7","#4a626c","#557789","#36434a","#86989b","#b58a54","#636e72","#53616a","#666f6d","#acc6c3","#d0a269":
+			return "metal"
+		"#316e83","#529ea7":
+			return "water"
+		"#ffe4b2","#fff0c4","#e5dcc1":
+			return "light"
+		"#d0ccb4","#d5cdb2","#c4c0ab","#dcd6c6","#dbd8bb","#e4dfc9","#e7b852","#555b59","#353b40","#a9a09a":
+			return "plain"
+	return "painted"
+
+
 func _flush_geometry() -> void:
 	for key: String in _geometry:
 		var parts := key.split(":")
 		var paint := parts[1]
 		if not _materials.has(paint):
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color(paint)
-			mat.roughness = 0.91
-			if paint in ["#848580","#50555a","#b7b6a5"]:
-				mat.albedo_texture = preload("res://textures/concrete.jpg") if paint == "#b7b6a5" else preload("res://textures/asphalt.jpg")
-				mat.uv1_scale = Vector3(6, 4, 1) if paint == "#b7b6a5" else Vector3(144, 64, 1)
-			_materials[paint] = mat
+			var family := _surface_family(paint,parts[0])
+			_materials[paint] = Materials.surface(family,Color(paint),family not in ["foliage","glass"])
 		var transforms: Array = _geometry[key]
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
@@ -344,7 +384,7 @@ func _tree(at: Vector3, height: float) -> void:
 	_pole(at + Vector3.UP * height * 0.33, height * 0.66, height * 0.026, "#68685a")
 	_pole(at + Vector3.UP * 0.64, 1.28, height * 0.027, "#cbc8b5")
 	_box(at + Vector3.UP * 0.92, Vector3(0.25, 1.84, 0.25), "#cbc8b5", true)
-	var foliage := ["#929351", "#9a9554", "#8d955c", "#80905b", "#a69c5d", "#8b9351"]
+	var foliage := ["#76904d", "#81984e", "#6d8b54", "#66834e", "#9a9d55", "#78964e"]
 	var paint: String = foliage[_rng.randi_range(0, foliage.size() - 1)]
 	for i in 6:
 		var angle := i * TAU / 6 + _rng.randf_range(-0.28, 0.28)
