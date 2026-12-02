@@ -19,6 +19,9 @@ var _camera_probe := SphereShape3D.new()
 var _camera_button: Button
 var _step_distance := 0.0
 var _climb_sound_timer := 0.0
+var _climb_facing := Vector3.FORWARD
+var _reach_motion := 0.0
+var _jump_visual := 0.0
 
 var _camera := Camera3D.new()
 var _sight := RayCast3D.new()
@@ -214,7 +217,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	_camera_button.visible = not _inventory_open and _lock_game == null and not _climbing
 	if _climbing:
-		_avatar.update_motion(delta,0.0,false,false)
+		_avatar.rotation.y = atan2(-_climb_facing.x,-_climb_facing.z)-rotation.y
+		_avatar.update_motion(delta,0.0,false,false,true)
 		_update_camera()
 		return
 	var captured := _looking and _lock_game == null and not _inventory_open
@@ -234,6 +238,7 @@ func _physics_process(delta: float) -> void:
 	if captured and _jump_queued and is_on_floor():
 		GameAudio.play_ui(self, "jump", -13.0, randf_range(0.94,1.08))
 		velocity.y = sqrt(2.0 * GRAVITY * JUMP_HEIGHT)
+		_jump_visual = 0.30
 	elif not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	_jump_queued = false
@@ -243,6 +248,8 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if not grounded and is_on_floor() and fall_speed < -1.6:
 		GameAudio.play_ui(self, "land", clampf(-17.0-fall_speed*0.8,-16.0,-5.0))
+		_avatar.play_action("Land",0.25)
+		_jump_visual = -0.25
 	if grounded and is_on_wall() and horizontal_motion.length_squared() > 0.0001:
 		_try_step_up(horizontal_motion)
 
@@ -265,7 +272,7 @@ func _physics_process(delta: float) -> void:
 	if _third_person and walking and horizontal_distance > 0.001:
 		var direction := global_transform.basis.inverse()*Vector3(moved.x,0,moved.z)
 		_avatar.rotation.y = lerp_angle(_avatar.rotation.y,atan2(-direction.x,-direction.z),minf(1.0,delta*12.0))
-	_avatar.update_motion(delta,actual_pace,running,is_on_floor())
+	_avatar.update_motion(delta,actual_pace,running,is_on_floor(),false,velocity.y)
 	if global_position.y < -12.0:
 		global_transform = _spawn
 		velocity = Vector3.ZERO
@@ -309,6 +316,11 @@ func _update_interaction(captured: bool) -> void:
 		_hint.text = str(hit.call("prompt", self))
 		usable = not _hint.text.is_empty()
 		if usable and _use_queued:
+			var toward := to_local(_sight.get_collision_point())
+			if Vector2(toward.x,toward.z).length() > 0.1:
+				_avatar.rotation.y = atan2(-toward.x,-toward.z)
+			_avatar.play_action("Reach",0.48)
+			_reach_motion = 0.48
 			hit.call("interact", self)
 	_use_queued = false
 	if _touch_controls != null:
@@ -400,6 +412,8 @@ func select_item(item_id: String) -> void:
 	selected_item = "" if selected_item == item_id else item_id
 	GameAudio.play_ui(self, "equip", -14.0)
 	_rebuild_hand_item()
+	_avatar.equip_item(selected_item)
+	_avatar.play_action("Equip",0.42)
 	if is_instance_valid(_inventory_hud):
 		_inventory_hud.call("refresh")
 
@@ -438,6 +452,8 @@ func _rebuild_hand_item() -> void:
 
 
 func _process(delta: float) -> void:
+	_reach_motion = maxf(0.0,_reach_motion-delta)
+	_jump_visual = move_toward(_jump_visual,0.0,delta)
 	if _climbing:
 		_climb_sound_timer -= delta
 		if _climb_sound_timer <= 0.0:
@@ -449,7 +465,9 @@ func _process(delta: float) -> void:
 		_fps_interval = 0.5
 	if _tool_view.visible:
 		_equip_progress = minf(1.0, _equip_progress + delta * 4.0)
-		_tool_view.position.y = -0.45 - (1.0 - _equip_progress) * 0.46
+		var reach := sin(PI*_reach_motion/0.48)
+		_tool_view.position.y = -0.45 - (1.0 - _equip_progress) * 0.46 + reach*0.12 - absf(_jump_visual)*0.20
+		_tool_view.position.z = -0.76 - reach*0.25
 
 func play_lock(stage: int, complete: Callable) -> void:
 	if _lock_game != null or _inventory_open:
@@ -478,10 +496,12 @@ func play_lock(stage: int, complete: Callable) -> void:
 			complete.call()
 	, CONNECT_ONE_SHOT)
 
-func climb(points: Array[Vector3]) -> void:
+func climb(points: Array[Vector3], facing := Vector3.FORWARD) -> void:
 	if _climbing:
 		return
 	_climbing = true
+	_climb_facing = facing
+	_tool_view.hide()
 	_climb_sound_timer = 0.0
 	GameAudio.play_ui(self, "equip", -12.0)
 	velocity = Vector3.ZERO
@@ -493,4 +513,5 @@ func climb(points: Array[Vector3]) -> void:
 	tween.tween_callback(func():
 		_jump_queued = false
 		_use_queued = false
-		_climbing = false)
+		_climbing = false
+		_tool_view.visible = not _third_person and not selected_item.is_empty())
