@@ -171,8 +171,26 @@ func lobby(title: String) -> void:
 	for x in [-2.7,2.7]:
 		part(Vector3(x,0.50,2.7),Vector3(0.33,1.0,0.7),METAL,true)
 		part(Vector3(x,1.025,2.7),Vector3(0.34,0.05,0.72),DARK)
+	lobby_core()
 	lift_surround(0.0)
 	city.add_sign("СКОРОСТНОЙ ЛИФТ",origin+Vector3(0,3.05,1.48),0.008)
+
+
+func lobby_core() -> void:
+	# Closed service volumes form a realistic elevator bank around the working lift.
+	# All dimensions leave at least 1.50 m from the centre of the lift shaft.
+	for side in [-1,1]:
+		part(Vector3(side*1.9,2.925,-1.45),Vector3(2.6,5.85,3.90),STONE,true)
+		var front := 0.50*footprint_scale
+		for bay in [1.35,2.45]:
+			var x: float = side*bay*footprint_scale
+			world._box(origin+Vector3(x,1.19,front+0.035),Vector3(1.86,2.38,0.07),BRASS)
+			for leaf in [-1,1]:
+				world._box(origin+Vector3(x+leaf*0.39,1.12,front+0.095),Vector3(0.76,2.20,0.05),METAL)
+			world._box(origin+Vector3(x,2.57,front+0.065),Vector3(0.48,0.19,0.08),DARK)
+			city.add_sign("—",origin+Vector3(x,2.57,front+0.112),0.004)
+		city.add_sign("СЛУЖЕБНЫЕ ЛИФТЫ",place(Vector3(side*1.9,3.25,0.54)),0.009)
+	part(Vector3(0,2.925,-2.0),Vector3(1.2,5.85,2.80),STONE,true)
 
 
 func lift_surround(y: float) -> void:
