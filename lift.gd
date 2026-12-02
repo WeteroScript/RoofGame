@@ -2,6 +2,7 @@ extends Node3D
 ## Passenger lift. Origin is the shaft centre; doors face +Z.
 
 const LiftButton = preload("res://lift_button.gd")
+const GameAudio = preload("res://game_audio.gd")
 const DOOR_WIDTH := 1.46
 const TRAVEL_SPEED := 1.65
 const ACCELERATION := 1.15
@@ -25,6 +26,8 @@ var _dwell := 0.0
 var _speed := 0.0
 var _car_y := 0.0
 var _car: AnimatableBody3D
+var _motor: AudioStreamPlayer3D
+var _audio_phase := Phase.CLOSED
 var _landing_doors: Array[Node3D] = []
 var _landing_barriers: Array[CollisionShape3D] = []
 var _landing_displays: Array[Label3D] = []
@@ -84,6 +87,12 @@ func _build_car() -> void:
     _car = AnimatableBody3D.new()
     _car.name = "Cabin"
     add_child(_car)
+    _motor = AudioStreamPlayer3D.new()
+    _motor.stream = GameAudio.stream("lift_motor")
+    _motor.volume_db = -15.0
+    _motor.max_distance = 12.0
+    _motor.unit_size = 3.0
+    _car.add_child(_motor)
     _solid(_car, Vector3(0, -0.08, -0.02), Vector3(2.33, 0.16, 2.16), "514c43")
     _solid(_car, Vector3(0, 2.26, -0.02), Vector3(2.33, 0.12, 2.16), "b2b5a7")
     _solid(_car, Vector3(0, 1.1, -1.06), Vector3(2.33, 2.2, 0.09), "a2957e")
@@ -195,6 +204,7 @@ func close_doors() -> void:
 
 
 func _physics_process(delta: float) -> void:
+    _update_audio()
     match phase:
         Phase.CLOSED:
             if not _requests.is_empty():
@@ -242,6 +252,22 @@ func _physics_process(delta: float) -> void:
                 _destination = -1
                 phase = Phase.OPENING
     _update_indicators()
+
+
+func _update_audio() -> void:
+    if phase != _audio_phase:
+        if _audio_phase == Phase.TRAVELLING:
+            _motor.stop()
+            GameAudio.play_at(_car, "arrival", -9.0)
+        if phase == Phase.TRAVELLING:
+            _motor.play()
+        elif phase == Phase.OPENING or phase == Phase.CLOSING:
+            GameAudio.play_at(_car, "lift_slide", -8.0, 1.0 if phase == Phase.OPENING else 0.94)
+        _audio_phase = phase
+    if phase == Phase.TRAVELLING:
+        var speed_ratio := clampf(_speed/travel_speed,0.0,1.0)
+        _motor.pitch_scale = 0.75+0.25*speed_ratio
+        _motor.volume_db = lerpf(-24.0,-13.0,speed_ratio)
 
 
 func _floor_number(index: int) -> int:
