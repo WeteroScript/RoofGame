@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Lift = preload("res://lift.gd")
+const Door = preload("res://door.gd")
 const WIDTH := 22.0
 const DEPTH := 19.0
 const STOREY := 3.05
@@ -9,6 +11,16 @@ const BRICK := "#94614e"
 const BASE := "#3b4145"
 const FRAME := "#36434a"
 const GLASS := ["#3b5d71", "#42677b", "#57768a", "#527284"]
+const TILE := "#777974"
+const LINER := "#d2cac0"
+const WARM_LIGHT := "#ffe4b2"
+const ROOF := "#464b50"
+const CORE_HALF := 4.8
+const STAIR_LEFT := -3.55
+const STAIR_RIGHT := -1.50
+const STAIR_FRONT := -0.7
+const STAIR_BACK := -5.7
+const STAIR_REAR := -7.3
 
 var city: RefCounted
 var world: Node3D
@@ -21,9 +33,10 @@ func build(expansion: RefCounted, at: Vector3, levels: int, number: int) -> void
 	var height := levels * STOREY
 	var brick_top := STOREY * floorf(levels * 0.63)
 	world._surface(at,Vector2(WIDTH,DEPTH),"",world.Surface.BUILDING)
-	box(Vector3(0,(height+LOBBY_HEIGHT)*0.5,0),Vector3(WIDTH,height-LOBBY_HEIGHT,DEPTH),BASE,true)
+	shell(height)
 	facade(height,brick_top,levels,number)
 	lobby(number)
+	circulation(levels,number)
 	roof(height)
 
 func facade(height: float, brick_top: float, levels: int, number: int) -> void:
@@ -62,9 +75,6 @@ func glazed_shaft(at: Vector3, side: int, levels: int, variant: int, yaw := 0.0)
 
 func lobby(number: int) -> void:
 	const PANE := "#9daeb4"
-	const TILE := "#777974"
-	const LINER := "#d2cac0"
-	const WARM_LIGHT := "#ffe4b2"
 	if not world._materials.has(PANE):
 		var glass := StandardMaterial3D.new()
 		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -90,8 +100,6 @@ func lobby(number: int) -> void:
 			box(Vector3(side*1.76,1.39,z),Vector3(0.14,2.78,0.13),FRAME)
 		box(Vector3(side*8.15,1.49,-8.93),Vector3(4.5,2.98,0.25),BRICK)
 		box(Vector3(side*7.9,5.89,0),Vector3(0.11,0.07,15.2),WARM_LIGHT)
-		box(Vector3(side*2.85,1.7,-8.97),Vector3(1.34,2.74,0.18),FRAME)
-		box(Vector3(side*2.85,1.67,-8.85),Vector3(1.17,2.58,0.08),"#727b7d")
 		world._bench(origin+Vector3(side*7.5,0.01,3.6),side*PI/2)
 	box(Vector3(0,2.77,8.16),Vector3(3.66,0.13,2.32),FRAME)
 	box(Vector3(0,3.10,10.25),Vector3(5.5,0.22,2.8),BASE,true)
@@ -100,9 +108,24 @@ func lobby(number: int) -> void:
 	box(Vector3(-5.4,0.54,-3.3),Vector3(3.0,1.08,0.88),LINER,true)
 	box(Vector3(-5.4,1.12,-3.3),Vector3(3.05,0.11,0.95),BASE)
 	box(Vector3(-5.8,1.29,-3.36),Vector3(0.54,0.28,0.08),FRAME)
-	box(Vector3(0,1.56,-8.99),Vector3(2.42,3.12,0.17),FRAME)
-	for side in [-1,1]:
-		box(Vector3(side*0.52,1.31,-8.87),Vector3(1.015,2.62,0.07),"#727b7d")
+	# Two operable glazed doors, not an open hole in the facade.
+	for z in [9.43,7.03]:
+		for side in [-1,1]:
+			box(Vector3(side*1.22,1.065,z),Vector3(0.94,2.13,0.13),PANE,true)
+			box(Vector3(side*0.78,1.065,z+0.07),Vector3(0.06,2.13,0.15),FRAME)
+		box(Vector3(0,2.445,z),Vector3(3.38,0.63,0.13),PANE,true)
+		box(Vector3(0,2.145,z),Vector3(3.38,0.08,0.18),FRAME)
+		door(Vector3(-0.75,0,z),false,true)
+	box(Vector3(0,2.965,9.43),Vector3(3.38,0.41,0.13),PANE,true)
+	# Mailboxes and a parcel shelf beside the reception area.
+	for row in 4:
+		for col in 6:
+			var p := Vector3(-9.0+col*0.35,0.83+row*0.27,-8.67)
+			box(p,Vector3(0.33,0.25,0.23),FRAME)
+			box(p+Vector3(0,0.065,0.125),Vector3(0.24,0.025,0.02),LINER)
+	box(Vector3(-7.9,0.60,-8.45),Vector3(2.3,0.10,0.65),LIGHT,true)
+	city.add_sign("ПОЧТА",origin+Vector3(-8.1,2.05,-8.52),0.007)
+	city.add_sign("ЛИФТ →",origin+Vector3(0.15,2.53,-0.59),0.0038)
 	for x in [-4.6,4.6]:
 		box(Vector3(x,4.10,-6.8),Vector3(4.0,0.065,0.20),LINER)
 		box(Vector3(x,4.05,-6.8),Vector3(3.68,0.042,0.085),WARM_LIGHT)
@@ -117,23 +140,168 @@ func lobby(number: int) -> void:
 	world.add_child(light)
 	city.add_sign("КОРПУС %02d" % number,origin+Vector3(0,3.54,10.46),0.012)
 
-func roof(height: float) -> void:
-	# Leave the viewing area and paths around the equipment clear.
+func shell(height: float) -> void:
+	# Apartment wings remain closed, but the circulation core is hollow.
+	var upper_height := height-LOBBY_HEIGHT-0.20
 	for side in [-1,1]:
-		box(Vector3(0,height+0.45,side*9.39),Vector3(WIDTH,0.9,0.20),BASE,true)
-		box(Vector3(side*10.90,height+0.45,0),Vector3(0.20,0.9,18.55),BASE,true)
-		box(Vector3(0,height+0.93,side*9.39),Vector3(WIDTH,0.07,0.27),LIGHT)
-	for x in [-6.9,6.9]:
-		box(Vector3(x,height+0.74,-4.9),Vector3(3.6,1.48,4.1),LIGHT,true)
-		box(Vector3(x,height+1.54,-4.9),Vector3(3.86,0.13,4.32),FRAME)
-		for grille in 4:
-			box(Vector3(x,height+0.38+grille*0.21,-2.83),Vector3(2.4,0.071,0.042),BASE)
-	box(Vector3(0,height+1.2,-4.95),Vector3(4.3,2.4,3.2),BASE,true)
-	var landing := origin+Vector3(0,height,4.65)
-	var lobby_landing := origin+Vector3(0,0,-5.7)
-	city.terminal(lobby_landing+Vector3(0,1.14,-2.15),"Экспресс-лифт · на крышу",landing,"#3c5a60")
-	city.terminal(landing+Vector3(0,1.14,-1.55),"Экспресс-лифт · в лобби",lobby_landing,"#3c5a60")
-	city.add_sign("ЛИФТЫ",origin+Vector3(0,2.98,-8.97),0.011)
+		box(Vector3(side*7.9,LOBBY_HEIGHT+upper_height/2,0),Vector3(6.2,upper_height,DEPTH),BASE,true)
+		# The first-floor core sits inside the double-height lobby.
+		box(Vector3(side*4.8,STOREY*1.5,-2.05),Vector3(0.18,STOREY,10.5),LINER,true)
+	box(Vector3(0,LOBBY_HEIGHT+upper_height/2,9.40),Vector3(9.6,upper_height,0.20),LINER,true)
+	box(Vector3(0,STOREY*1.5,3.20),Vector3(9.6,STOREY,0.18),LINER,true)
+	# Fill only the service volumes around the staircase and elevator.
+	var shaft_height := height-0.20
+	box(Vector3(0.15,shaft_height/2,-4.75),Vector3(1.30,shaft_height,9.5),LINER,true)
+	box(Vector3(4.10,shaft_height/2,-4.75),Vector3(1.40,shaft_height,9.5),LINER,true)
+	box(Vector3(2.10,shaft_height/2,-6.40),Vector3(2.60,shaft_height,6.20),BASE,true)
+	box(Vector3(-2.65,shaft_height/2,-8.40),Vector3(4.30,shaft_height,2.20),LINER,true)
+	# Ceiling over the double-height reception and seating areas.
+	for side in [-1,1]:
+		box(Vector3(side*7.9,LOBBY_HEIGHT-0.10,0),Vector3(6.2,0.20,DEPTH),LINER,true)
+	box(Vector3(0,LOBBY_HEIGHT-0.10,6.35),Vector3(9.6,0.20,6.3),LINER,true)
+
+
+func circulation(levels: int, number: int) -> void:
+	var lift := Lift.new()
+	lift.name = "ResidentialLift%d" % number
+	lift.floors = levels
+	lift.floor_height = STOREY
+	lift.position = origin+Vector3(2.1,0,-2.0)
+	world.add_child(lift)
+	for i in levels:
+		var y := i*STOREY
+		if i > 0:
+			var end_z := 3.2 if i == 1 else 9.3
+			box(Vector3(0,y-0.10,(end_z+STAIR_FRONT)/2),Vector3(9.6,0.20,end_z-STAIR_FRONT),TILE,true)
+			# Short corridor on the outer side of the upper lift.
+			city.add_sign("%02d ЭТАЖ" % (i+1),origin+Vector3(-2.8,y+1.85,end_z-0.13),0.006,PI)
+			for side in [-1,1]:
+				box(Vector3(side*4.69,y+0.11,1.30),Vector3(0.12,0.22,3.8),FRAME)
+				# Apartment entrance panels; the apartments themselves remain outside the playable core.
+				box(Vector3(side*4.68,y+1.10,1.50),Vector3(0.12,2.20,1.08),FRAME)
+				box(Vector3(side*4.60,y+1.05,1.50),Vector3(0.06,2.10,0.94),"#9c8270")
+				box(Vector3(side*4.56,y+1.04,1.78),Vector3(0.08,0.05,0.20),LIGHT)
+			box(Vector3(0,y+2.94,1.40),Vector3(3.30,0.045,0.13),WARM_LIGHT)
+		# Stairs continue one storey beyond the passenger lift.
+		var half := STOREY/2.0
+		box(Vector3(-2.65,y+half-0.10,(STAIR_BACK+STAIR_REAR)/2),Vector3(4.30,0.20,STAIR_BACK-STAIR_REAR),TILE,true)
+		flight(STAIR_LEFT,y,STAIR_FRONT,STAIR_BACK)
+		flight(STAIR_RIGHT,y+half,STAIR_BACK,STAIR_FRONT)
+		box(Vector3(-2.53,y+half+0.46,-5.80),Vector3(0.065,0.92,0.20),FRAME,true)
+		# The sign on the final residential landing points to the extra stair.
+		if i == levels-1:
+			city.add_sign("НА КРОВЛЮ ↑",origin+Vector3(0.15,y+2.53,-0.59),0.0036)
+
+
+func flight(x: float, y: float, start_z: float, end_z: float) -> void:
+	var rise := STOREY/2.0
+	var run := end_z-start_z
+	var count := 10
+	for step in count:
+		var top := y+rise*(step+1)/count
+		var z := start_z+run*(step+0.5)/count
+		box(Vector3(x,top-0.09,z),Vector3(1.8,0.18,absf(run)/count),TILE)
+		box(Vector3(x,top+0.008,z-signf(run)*0.20),Vector3(1.8,0.016,0.06),LIGHT)
+	# Smooth collision ramp below the visual treads, as in the older houses.
+	var axes := Basis(Vector3.RIGHT,-atan2(rise,run) if run>0 else atan2(rise,-run))
+	var center := Vector3(x,y+rise/2,(start_z+end_z)/2)-axes.y*0.10
+	var length := sqrt(rise*rise+run*run)
+	world._instance("box",TILE,origin+center-axes.y*0.13,Vector3(1.79,0.20,length),axes)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.8,0.20,length)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.transform = Transform3D(axes,origin+center)
+	world._obstacles.add_child(collision)
+	# Metal handrails on both sides; keep the half-landing clear for turning.
+	for side in [-1,1]:
+		var rail_x: float = x+side*0.87
+		var a := Vector3(rail_x,y+0.94,start_z)
+		var b := Vector3(rail_x,y+rise+0.94,end_z)
+		world._rod(origin+a,origin+b,0.035,FRAME)
+		world._rod(origin+a-Vector3.UP*0.40,origin+b-Vector3.UP*0.40,0.018,FRAME)
+		for n in 5:
+			var p := a.lerp(b,n/4.0)
+			box(p-Vector3.UP*0.45,Vector3(0.045,0.90,0.045),FRAME)
+		# A thin sloped guard prevents the player from falling through the rails.
+		var guard := CollisionShape3D.new()
+		var guard_shape := BoxShape3D.new()
+		guard_shape.size = Vector3(0.07,0.86,length)
+		guard.shape = guard_shape
+		guard.transform = Transform3D(axes,origin+(a+b)/2-Vector3.UP*0.43)
+		world._obstacles.add_child(guard)
+
+
+func roof(height: float) -> void:
+	if not world._materials.has(ROOF):
+		var membrane := StandardMaterial3D.new()
+		membrane.albedo_color = Color(ROOF)
+		membrane.albedo_texture = preload("res://textures/bitumen.jpg")
+		membrane.uv1_scale = Vector3(12,10,1)
+		membrane.roughness = 0.96
+		world._materials[ROOF] = membrane
+	# Split the roof slab around the staircase, never across its opening.
+	for span in [Vector2(-WIDTH/2,-CORE_HALF),Vector2(-0.5,WIDTH/2)]:
+		box(Vector3((span.x+span.y)/2,height-0.10,0),Vector3(span.y-span.x,0.20,DEPTH),ROOF,true)
+	for span in [Vector2(-DEPTH/2,STAIR_REAR),Vector2(STAIR_FRONT,DEPTH/2)]:
+		box(Vector3(-2.65,height-0.10,(span.x+span.y)/2),Vector3(4.30,0.20,span.y-span.x),ROOF,true)
+	# Stair headhouse with a physical door onto the flat roof.
+	var room_front := 1.65
+	var room_depth := room_front-STAIR_REAR
+	for x in [-4.8,-0.5]:
+		box(Vector3(x,height+1.32,(room_front+STAIR_REAR)/2),Vector3(0.18,2.64,room_depth),LINER,true)
+	box(Vector3(-2.65,height+1.32,STAIR_REAR),Vector3(4.30,2.64,0.18),LINER,true)
+	for span in [Vector2(-4.8,-4.2),Vector2(-2.7,-0.5)]:
+		box(Vector3((span.x+span.y)/2,height+1.32,room_front),Vector3(span.y-span.x,2.64,0.18),LINER,true)
+	box(Vector3(-3.45,height+2.385,room_front),Vector3(1.5,0.51,0.18),LINER,true)
+	box(Vector3(-2.65,height+2.74,(room_front+STAIR_REAR)/2),Vector3(4.68,0.20,room_depth+0.36),ROOF,true)
+	door(Vector3(-4.2,height,room_front),true)
+	city.add_sign("ВЫХОД НА КРОВЛЮ",origin+Vector3(-3.45,height+2.38,room_front-0.10),0.0038,PI)
+	city.add_sign("ЛЕСТНИЦА",origin+Vector3(-3.45,height+2.38,room_front+0.10),0.005)
+	# Protect the unused side of the opening at roof level.
+	box(Vector3(-3.70,height+0.51,STAIR_FRONT),Vector3(2.0,1.02,0.07),FRAME,true)
+	box(Vector3(-2.65,height+2.60,0.5),Vector3(1.7,0.045,0.13),WARM_LIGHT)
+	var fixture := OmniLight3D.new()
+	fixture.position = origin+Vector3(-2.65,height+2.4,0.5)
+	fixture.light_color = Color(WARM_LIGHT)
+	fixture.omni_range = 5.0
+	fixture.light_energy = 0.7
+	world.add_child(fixture)
+	# Parapet, raised metal caps, membrane seams and service walkway.
+	for side in [-1,1]:
+		box(Vector3(0,height+0.55,side*9.39),Vector3(WIDTH,1.10,0.20),BASE,true)
+		box(Vector3(side*10.90,height+0.55,0),Vector3(0.20,1.10,18.55),BASE,true)
+		box(Vector3(0,height+1.13,side*9.39),Vector3(WIDTH,0.07,0.30),LIGHT)
+		box(Vector3(side*10.90,height+1.13,0),Vector3(0.30,0.07,18.55),LIGHT)
+	for x in range(-9,11,2):
+		box(Vector3(x,height+0.005,5.5),Vector3(0.035,0.012,7.4),"#353b40")
+	for i in 12:
+		box(Vector3(-5.3+i*0.78,height+0.035,3.2),Vector3(0.74,0.07,1.15),TILE)
+	for i in 7:
+		box(Vector3(4.1,height+0.035,2.3-i*0.78),Vector3(1.15,0.07,0.74),TILE)
+	# Lift overrun, ventilation housings, louvers, and drain grates.
+	box(Vector3(2.1,height+0.98,-2.0),Vector3(3.0,1.96,2.9),BASE,true)
+	box(Vector3(2.1,height+2.02,-2.0),Vector3(3.24,0.12,3.14),ROOF)
+	for x in [-7.3,7.3]:
+		box(Vector3(x,height+0.16,-5.4),Vector3(2.9,0.32,2.9),TILE,true)
+		box(Vector3(x,height+0.97,-5.4),Vector3(2.55,1.30,2.55),LINER,true)
+		box(Vector3(x,height+1.68,-5.4),Vector3(2.75,0.12,2.75),FRAME,true)
+		for grille in 6:
+			box(Vector3(x,height+0.51+grille*0.17,-4.10),Vector3(2.1,0.075,0.05),FRAME)
+		for k in 5:
+			box(Vector3(x-0.24+k*0.12,height+0.014,7.8),Vector3(0.07,0.025,0.45),FRAME)
+	for x in [6.4,8.0]:
+		world._pole(origin+Vector3(x,height+0.52,-0.8),1.04,0.13,FRAME)
+		box(Vector3(x,height+1.06,-0.8),Vector3(0.44,0.10,0.44),LIGHT)
+
+
+func door(at: Vector3, rooftop: bool, glazed := false) -> void:
+	var entry := Door.new()
+	entry.position = origin+at
+	entry.roof = rooftop
+	entry.glazed = glazed
+	world.add_child(entry)
+
 
 func box(offset: Vector3, size: Vector3, paint: String, solid := false, yaw := 0.0) -> void:
 	world._box(origin+offset,size,paint,solid,yaw)
