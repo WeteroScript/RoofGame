@@ -253,8 +253,9 @@ func roof(height: float, bridge_side: int, profile: int, top_floor: float) -> vo
 		part(Vector3(-2.7,height-0.13,(span.x+span.y)/2),Vector3(1.10,0.26,span.y-span.x),MEMBRANE,true)
 	stair_headhouse(top_floor,height)
 	for side in [-1,1]:
-		part(Vector3(0,height+0.32,side*7.35),Vector3(15.72,0.64,0.14),SERVICE,true)
-		part(Vector3(0,height+0.96,side*7.35),Vector3(15.72,0.64,0.07),WINDOW,true)
+		part(Vector3(0,height+0.32,side*7.35),Vector3(15.72,0.64,0.14),SERVICE)
+		part(Vector3(0,height+0.96,side*7.35),Vector3(15.72,0.64,0.07),WINDOW)
+		guard_collision(Vector3(0,height+0.66,side*7.35),Vector3(15.72,1.32,0.14))
 		part(Vector3(0,height+1.30,side*7.35),Vector3(15.87,0.055,0.08),METAL)
 		for x in [-7.85,-5.24,-2.62,0,2.62,5.24,7.85]:
 			part(Vector3(x,height+0.66,side*7.35),Vector3(0.055,1.32,0.082),METAL)
@@ -344,11 +345,21 @@ func stair_headhouse(y: float, height: float) -> void:
 
 func side_rail(side: int, z: float, length: float, height: float, edge_x := 7.87) -> void:
 	var x := side * edge_x
-	part(Vector3(x,height+0.32,z),Vector3(0.14,0.64,length),SERVICE,true)
-	part(Vector3(x,height+0.96,z),Vector3(0.07,0.64,length),WINDOW,true)
+	part(Vector3(x,height+0.32,z),Vector3(0.14,0.64,length),SERVICE)
+	part(Vector3(x,height+0.96,z),Vector3(0.07,0.64,length),WINDOW)
+	guard_collision(Vector3(x,height+0.66,z),Vector3(0.14,1.32,length))
 	part(Vector3(x,height+1.30,z),Vector3(0.08,0.055,length),METAL)
 	for i in 4:
 		part(Vector3(x,height+0.66,z+(i/3.0-0.5)*length),Vector3(0.082,1.32,0.055),METAL)
+
+# One smooth solid per guard instead of a stepped stack of glass and concrete.
+func guard_collision(offset: Vector3, dimensions: Vector3) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = dimensions*Vector3(footprint_scale,1,footprint_scale)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	collider.position = place(offset)
+	world._obstacles.add_child(collider)
 
 func light(at: Vector3, radius: float, energy: float) -> void:
 	var fixture := OmniLight3D.new()
