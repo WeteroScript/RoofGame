@@ -75,10 +75,15 @@ func prompt(player: Node3D) -> String:
 		return ""
 	return "Спуститься по лестнице" if to_local(player.global_position).y > -0.5 else "Подняться в надстройку"
 
+func set_lid_open(value: bool) -> void:
+	if opened == value:
+		return
+	opened = value
+	GameAudio.play_at(self, "door_open" if opened else "door_close", -8.0, 0.85)
+
 func interact(player: Node3D) -> void:
 	if not opened:
-		opened = true
-		GameAudio.play_at(self, "door_open", -8.0, 0.85)
+		set_lid_open(true)
 		return
 	if _angle < 1.64:
 		return
@@ -103,5 +108,4 @@ class Lid extends AnimatableBody3D:
 
 	func interact(player: Node3D) -> void:
 		if not prompt(player).is_empty():
-			get_parent().opened = not get_parent().opened
-			GameAudio.play_at(get_parent(), "door_open" if get_parent().opened else "door_close", -8.0, 0.85)
+			get_parent().call("set_lid_open", not get_parent().opened)
