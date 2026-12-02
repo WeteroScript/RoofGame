@@ -93,6 +93,8 @@ func _touch_down(index: int, point: Vector2) -> void:
     if hold_available and _hold_finger == -1 and point.distance_to(_hold_center()) < 64.0 * s:
         _hold_finger = index
         holding = true
+    elif point.distance_to(_crawl_center()) < 49.0*s:
+        player.call("toggle_crawl")
     elif point.distance_to(_run_center()) < 43.0 * s:
         running = not running
     elif action_available and _action_finger == -1 and point.distance_to(_action_center()) < 57.0 * s:
@@ -141,6 +143,11 @@ func _draw() -> void:
     draw_circle(run, 43 * s, Color("#42775f") if running else base)
     draw_string(ThemeDB.fallback_font, run + Vector2(-40, 6) * s, "БЕГ", HORIZONTAL_ALIGNMENT_CENTER, 80 * s, int(18 * s), white)
 
+    var crawl := _crawl_center()
+    var prone: bool = player.get("crawling")
+    draw_circle(crawl,49.0*s,Color("#42775f") if prone else base)
+    draw_string(ThemeDB.fallback_font,crawl+Vector2(-48,5)*s,"ВСТАТЬ" if prone else "ПОЛЗАТЬ",HORIZONTAL_ALIGNMENT_CENTER,96*s,int(16*s),white)
+
     var jump := _jump_center()
     draw_circle(jump, 55.0 * s, Color(0.16, 0.27, 0.33, 0.78 if _jump_finger != -1 else 0.54))
     draw_arc(jump, 55.0 * s, 0.0, TAU, 40, Color(1, 1, 1, 0.40), 2.0 * s, true)
@@ -183,6 +190,9 @@ func _draw() -> void:
     if action_available:
         draw_arc(size * 0.5, 12.0 * s, 0, TAU, 32, Color("#a5e5c7"), 2.0 * s, true)
 
+
+func _crawl_center() -> Vector2:
+    return _run_center()+Vector2(112,0)*_scale()
 
 func _run_center() -> Vector2:
     return _joystick_center() + Vector2(0, -145) * _scale()
