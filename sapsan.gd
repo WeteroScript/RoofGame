@@ -143,9 +143,8 @@ func has_rider() -> bool:
 			return true
 	return false
 
-func prompt(_player: Node3D) -> String:
-	return "Двери закрыты" if stopped else ""
+func prompt(player: Node3D) -> String:
+	return str(player.call("train_prompt",self))
 
-func interact(_player: Node3D) -> void:
-	# The sealed carriages never open or board a player.
-	pass
+func interact(player: Node3D) -> void:
+	player.call("train_interact",self)
