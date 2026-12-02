@@ -3,6 +3,9 @@ extends Control
 # Two-thumb controls: joystick on the left, swipe-to-look on the right.
 var player: CharacterBody3D
 var action_available := false
+var hold_available := false
+var holding := false
+var _hold_finger := -1
 var running := false
 var movement := Vector2.ZERO
 
@@ -44,6 +47,20 @@ func set_action_available(available: bool) -> void:
         queue_redraw()
 
 
+func _hold_center() -> Vector2:
+    return Vector2(size.x - 101 * _scale(), size.y - 379 * _scale())
+
+
+func set_hold_available(available: bool) -> void:
+    if hold_available == available:
+        return
+    hold_available = available
+    if not available:
+        holding = false
+        _hold_finger = -1
+    queue_redraw()
+
+
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
         # Open the inventory button before processing camera or joystick input.
@@ -73,7 +90,10 @@ func _input(event: InputEvent) -> void:
 
 func _touch_down(index: int, point: Vector2) -> void:
     var s := _scale()
-    if point.distance_to(_run_center()) < 43.0 * s:
+    if hold_available and _hold_finger == -1 and point.distance_to(_hold_center()) < 64.0 * s:
+        _hold_finger = index
+        holding = true
+    elif point.distance_to(_run_center()) < 43.0 * s:
         running = not running
     elif action_available and _action_finger == -1 and point.distance_to(_action_center()) < 57.0 * s:
         _action_finger = index
@@ -91,7 +111,10 @@ func _touch_down(index: int, point: Vector2) -> void:
 
 
 func _touch_up(index: int) -> void:
-    if index == _move_finger:
+    if index == _hold_finger:
+        _hold_finger = -1
+        holding = false
+    elif index == _move_finger:
         _move_finger = -1
         movement = Vector2.ZERO
     elif index == _look_finger:
@@ -124,6 +147,12 @@ func _draw() -> void:
     draw_line(jump + Vector2(0, 22) * s, jump + Vector2(0, -21) * s, white, 6 * s, true)
     draw_line(jump + Vector2(0, -21) * s, jump + Vector2(-18, -3) * s, white, 6 * s, true)
     draw_line(jump + Vector2(0, -21) * s, jump + Vector2(18, -3) * s, white, 6 * s, true)
+
+    if hold_available:
+        var grip := _hold_center()
+        draw_circle(grip, 63.0*s, Color("#42775f") if holding else Color(0.42,0.28,0.18,0.83))
+        draw_arc(grip,63.0*s,0,TAU,48,Color(1,1,1,0.6),2.0*s,true)
+        draw_string(ThemeDB.fallback_font,grip+Vector2(-61,5)*s,"ДЕРЖАТЬСЯ",HORIZONTAL_ALIGNMENT_CENTER,122*s,int(16*s),white)
 
     # Only show the interaction button when the center ray hits something usable.
     if action_available:
@@ -160,6 +189,8 @@ func _run_center() -> Vector2:
 
 func reset_controls() -> void:
     movement = Vector2.ZERO
+    _hold_finger = -1
+    holding = false
     _move_finger = -1
     _look_finger = -1
     _jump_finger = -1
