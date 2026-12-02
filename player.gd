@@ -853,6 +853,11 @@ func _update_surface_climb(delta: float) -> void:
 	wall_ray.collision_mask = collision_mask
 	var space := get_world_3d().direct_space_state
 	var wall := space.intersect_ray(wall_ray)
+	if wall.is_empty():
+		# The procedural mesh may have a raised lower edge.
+		wall_ray.from += Vector3.UP*0.85
+		wall_ray.to += Vector3.UP*0.85
+		wall = space.intersect_ray(wall_ray)
 	if not wall.is_empty() and wall["collider"]==_surface_climb:
 		velocity = tangent*stick.x*0.8-Vector3.UP*stick.y*1.1-_climb_normal*0.10
 	else:
