@@ -3,6 +3,7 @@ extends ColorRect
 signal finished(won: bool)
 
 const LockTools = preload("res://lock_tools.gd")
+const GameAudio = preload("res://game_audio.gd")
 var stage := 0
 var tool := ""
 var mode := ""
@@ -176,12 +177,14 @@ func _choose(index: int) -> void:
 		_fail()
 		return
 	progress += 1
+	GameAudio.play_ui(self, "click")
 	if progress == pattern.size():
 		_next_round(2)
 	else:
 		status.text = "Верно: %d / %d · раунд %d / 2" % [progress,pattern.size(),round_index+1]
 
 func _next_round(total: int) -> void:
+	GameAudio.play_ui(self, "success")
 	round_index += 1
 	if round_index >= total:
 		_finish(true)
@@ -189,6 +192,7 @@ func _next_round(total: int) -> void:
 		_new_round()
 
 func _fail() -> void:
+	GameAudio.play_ui(self, "error")
 	attempts += 1
 	round_index = 0
 	_new_round()
