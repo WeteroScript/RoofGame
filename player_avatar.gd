@@ -209,6 +209,8 @@ func _install_actions() -> void:
 	_make_clip(library,"Fall",0.28,[up,fall,fall])
 	_make_clip(library,"Land",0.25,[fall,crouch,rest])
 	_make_clip(library,"Climb",0.72,[climb_a,climb_b,climb_a],true)
+	var ride := _pose(Vector4(22,-38,22,-38),Vector4(-27,38,-27,38),-5)
+	_make_clip(library,"Ride",1.0,[ride,ride],true)
 	# Keep the equipped hand in a comfortable carrying pose during locomotion.
 	for name in ["Idle","Walk","Run"]:
 		var clip := _anim.get_animation(_clips[name]).duplicate() as Animation
