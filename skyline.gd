@@ -95,6 +95,7 @@ func tower(at: Vector3, height: float, levels: int, title: String, tint: String,
 	roof(height,bridge_side,profile,top_floor)
 	var lift := Lift.new()
 	lift.name = "OfficeLift_%s" % title
+	lift.decor_style = "office"
 	lift.floors = 2
 	lift.floor_height = top_floor
 	lift.express_top_floor = levels
