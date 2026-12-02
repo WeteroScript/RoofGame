@@ -30,40 +30,43 @@ func _run() -> void:
 	var previous_departure: float = train.departure
 	train._physics_process(0.1)
 	check(train.stopped and train.departure>previous_departure,"Empty train must postpone departure")
-	var device: Node3D
-	for node in get_nodes_in_group("train_access"):
-		if node.available():
-			device = node
-			break
-	check(is_instance_valid(device),"Missing local game ascent device")
-	if failed:
-		quit(1)
-		return
-	# Position the test fixture near the fictional game device.
-	player.global_position = device.global_position+Vector3(0,0.1,-0.75)
+	check(get_nodes_in_group("train_access").is_empty(),"No boarding devices or predefined zones")
+	# Fixture placement is test-only. Normal gameplay detects support through physics.
+	player.global_position = train.to_global(Vector3(-12,3.69,0))
 	player.velocity = Vector3.ZERO
-	await physics_frame
-	var start: Vector3 = player.global_position
-	player.begin_train_access(device)
-	check(player.ride_train==null and player._climbing,"First action must animate ascent without attaching")
-	check(player.global_position.distance_to(start)<0.05,"Ascent must not teleport")
-	if failed:
-		quit(1)
-		return
-	await create_timer(4.0).timeout
-	check(player._access_stage==2 and player.ride_train==null,"Ascent waits for second action")
-	if failed:
-		quit(1)
-		return
-	player.press_use()
-	await create_timer(3.0).timeout
-	check(player.ride_train==train,"Second action must complete animated game access")
+	for i in 12:
+		await physics_frame
+	check(player.ride_train==train and player.is_on_floor(),"Physical contact identifies rider")
+	var before: Vector3 = train.to_local(player.global_position)
+	Input.action_press("roof_right")
+	for i in 24:
+		await physics_frame
+	Input.action_release("roof_right")
+	check(train.to_local(player.global_position).distance_to(before)>0.12,"Ordinary movement on train must not be locked")
+	player.toggle_crawl()
+	check(player.crawling and player._player_collider.shape.height<1.0,"Crawl lowers capsule")
+	before = train.to_local(player.global_position)
+	Input.action_press("roof_right")
+	for i in 24:
+		await physics_frame
+	Input.action_release("roof_right")
+	check(train.to_local(player.global_position).distance_to(before)>0.06,"Crawl must retain manual locomotion")
+	player.toggle_crawl()
+	check(not player.crawling,"Stand up with clear headroom")
+	player.select_item("rope")
+	player.train_interact(train)
+	check(player._ride_rope,"Rope toggles only by interaction")
+	player.train_interact(train)
+	check(not player._ride_rope,"Rope can be removed")
 	if failed:
 		quit(1)
 		return
 	clock.minutes = train.departure
 	train._physics_process(0.1)
 	check(not train.stopped and train.speed>0.0,"Scheduled departure with rider must start movement")
+	for i in 12:
+		await physics_frame
+	check(player.ride_train==train,"Moving platform retains actual rider")
 	player._update_ride(0.1)
 	check(player._ride_panel.visible,"Moving ride must show speed and load")
 	train.speed = train.TOP_SPEED
