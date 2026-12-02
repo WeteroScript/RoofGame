@@ -26,13 +26,58 @@ func _run() -> void:
 	check(clock.format_time(1440.0)=="00:00","Midnight wrap")
 	check(train.stopped and is_equal_approx(train.global_position.x,-51.0),"Train must start at station")
 	check(player.has_item("rope"),"Rope must be granted at spawn")
-	player._board_train(train,0)
-	check(player.ride_train==train,"Game ride must attach to stopped shuttle")
+	clock.minutes = train.departure
+	var previous_departure: float = train.departure
+	train._physics_process(0.1)
+	check(train.stopped and train.departure>previous_departure,"Empty train must postpone departure")
+	var device: Node3D
+	for node in get_nodes_in_group("train_access"):
+		if node.available():
+			device = node
+			break
+	check(is_instance_valid(device),"Missing local game ascent device")
+	if failed:
+		quit(1)
+		return
+	# Position the test fixture near the fictional game device.
+	player.global_position = device.global_position+Vector3(0,0.1,-0.75)
+	player.velocity = Vector3.ZERO
+	await physics_frame
+	var start: Vector3 = player.global_position
+	player.begin_train_access(device)
+	check(player.ride_train==null and player._climbing,"First action must animate ascent without attaching")
+	check(player.global_position.distance_to(start)<0.05,"Ascent must not teleport")
+	if failed:
+		quit(1)
+		return
+	await create_timer(4.0).timeout
+	check(player._access_stage==2 and player.ride_train==null,"Ascent waits for second action")
+	if failed:
+		quit(1)
+		return
+	player.press_use()
+	await create_timer(3.0).timeout
+	check(player.ride_train==train,"Second action must complete animated game access")
+	if failed:
+		quit(1)
+		return
 	clock.minutes = train.departure
 	train._physics_process(0.1)
-	check(not train.stopped and train.speed>0.0,"Scheduled departure must start movement")
+	check(not train.stopped and train.speed>0.0,"Scheduled departure with rider must start movement")
 	player._update_ride(0.1)
 	check(player._ride_panel.visible,"Moving ride must show speed and load")
+	train.speed = train.TOP_SPEED
+	player._ride_gust = 0.0
+	player._ride_gust_target = 0.0
+	player._ride_gust_timer = 5.0
+	player._ride_load = 60.0
+	Input.action_press("roof_hold")
+	player._update_ride(1.0)
+	var held_load: float = player._ride_load
+	check(player._holding,"Holding input must activate")
+	Input.action_release("roof_hold")
+	player._update_ride(1.0)
+	check(not player._holding and player._ride_load>held_load,"Releasing hold must increase fictional load")
 	train.speed = train.TOP_SPEED
 	player._ride_gust = 36.0
 	player._ride_gust_target = 36.0
