@@ -1,5 +1,7 @@
 extends StaticBody3D
 
+const Materials = preload("res://surface_materials.gd")
+
 # Collectable tools shared by all roof locks.
 var item_id := "screwdriver"
 var _display := Node3D.new()
@@ -28,10 +30,8 @@ func _ready() -> void:
 func _part(parent: Node3D, dimensions: Vector3, offset: Vector3, color: Color) -> void:
     var mesh := BoxMesh.new()
     mesh.size = dimensions
-    var material := StandardMaterial3D.new()
-    material.albedo_color = color
-    material.metallic = 0.65
-    material.roughness = 0.32
+    var family := "rubber" if color in [Color("#cf903f"),Color("#647d87")] else "metal"
+    var material := Materials.surface(family,color,false)
     var piece := MeshInstance3D.new()
     piece.mesh = mesh
     piece.material_override = material
