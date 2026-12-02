@@ -202,19 +202,20 @@ func office_interior(y: float, levels: int) -> void:
 	for z in [-2.9,-0.9]:
 		part(Vector3(2.3,y+1.35,z),Vector3(0.065,2.70,1.45),WINDOW,true)
 		part(Vector3(2.3,y+1.35,z-0.72),Vector3(0.10,2.70,0.065),METAL)
-	part(Vector3(3.7,y+1.35,-3.65),Vector3(2.8,2.70,0.08),WINDOW,true)
-	part(Vector3(3.7,y+1.35,-0.14),Vector3(2.8,2.70,0.08),WINDOW,true)
-	part(Vector3(3.75,y+0.72,-1.9),Vector3(1.7,0.12,1.04),STONE,true)
-	for x in [3.15,4.35]:
+	part(Vector3(3.4,y+1.35,-3.65),Vector3(2.2,2.70,0.08),WINDOW,true)
+	part(Vector3(3.4,y+1.35,-0.14),Vector3(2.2,2.70,0.08),WINDOW,true)
+	part(Vector3(4.5,y+1.35,-1.895),Vector3(0.08,2.70,3.43),WINDOW,true)
+	part(Vector3(3.4,y+0.72,-1.9),Vector3(1.40,0.12,1.04),STONE,true)
+	for x in [2.95,3.85]:
 		part(Vector3(x,y+0.32,-1.9),Vector3(0.12,0.64,0.75),METAL,true)
 	for z in [-2.65,-1.15]:
-		for x in [3.25,4.25]:
+		for x in [2.95,3.85]:
 			part(Vector3(x,y+0.46,z),Vector3(0.36,0.12,0.36),DARK,true)
 			part(Vector3(x,y+0.79,z+signf(z+1.9)*0.16),Vector3(0.36,0.60,0.08),DARK)
-	part(Vector3(3.7,y+1.62,-3.56),Vector3(1.25,0.86,0.06),DARK)
+	part(Vector3(3.4,y+1.62,-3.56),Vector3(1.25,0.86,0.06),DARK)
 	# Open-plan workstations and a lounge leave the central access corridor clear.
-	for x in [-3.65,3.65]:
-		for z in [2.4,3.9]:
+	for x in [-3.2,3.2]:
+		for z in [2.25,3.60]:
 			part(Vector3(x,y+0.75,z),Vector3(1.18,0.12,0.65),STONE,true)
 			for side in [-1,1]:
 				part(Vector3(x+side*0.48,y+0.345,z),Vector3(0.08,0.69,0.55),METAL,true)
@@ -254,10 +255,16 @@ func roof(height: float, bridge_side: int, profile: int, top_floor: float) -> vo
 				part(Vector3(x,height+0.52+grille*0.17,z+0.73),Vector3(1.88,0.075,0.055),DARK)
 		for n in 5:
 			part(Vector3(side*6.8+n*0.06,height+0.012,6.65),Vector3(0.032,0.024,0.28),METAL)
-	# A continuous paved access route connects the stair door and skybridge.
+	# The path bends around the stair headhouse and meets the bridge at z=0.
 	for x in range(-7,8):
-		part(Vector3(x,height+0.035,0.0),Vector3(0.94,0.07,0.96),STONE)
-	# Lift overrun and mechanical plant on the rear part of the roof.
+		part(Vector3(x,height+0.035,1.95),Vector3(0.94,0.07,0.96),STONE)
+	for side in [-1,1]:
+		for z in [0.0,0.97]:
+			part(Vector3(side*7,height+0.035,z),Vector3(0.94,0.07,0.90),STONE)
+	part(Vector3(-2.7,height+0.035,1.64),Vector3(0.62,0.07,0.36),STONE)
+	# Service housing above the lift shaft, plus the rear mechanical plant.
+	part(Vector3(0,height+0.62,0),Vector3(1.65,1.24,1.65),STONE,true)
+	part(Vector3(0,height+1.29,0),Vector3(1.77,0.10,1.77),MEMBRANE)
 	part(Vector3(0.7,height+1.30,-4.4),Vector3(2.9,2.60,2.75),STONE,true)
 	part(Vector3(0.7,height+2.67,-4.4),Vector3(3.04,0.14,2.89),MEMBRANE)
 	for n in 8:
