@@ -1,4 +1,6 @@
 extends Node3D
+
+const Materials = preload("res://surface_materials.gd")
 ## Visual-only avatar; the player capsule still controls movement and collision.
 const MODEL_PATH := "res://sandbox_npc_animated.glb"
 var _anim: AnimationPlayer
@@ -104,9 +106,16 @@ func _joint(parent: Node3D, at: Vector3) -> Node3D:
 func _box(parent: Node3D, at: Vector3, size: Vector3, tint: String) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(tint)
-	mat.roughness = 0.9
+	var family := "painted"
+	if tint in ["#54646c","#343e47"]:
+		family = "fabric"
+	elif tint in ["#c39b7b","#b48b69","#4c443f"]:
+		family = "plain"
+	elif tint in ["#c4d2d3","#8c969b","#939fa5"]:
+		family = "metal"
+	elif parent == _held or tint == "#252b30":
+		family = "rubber"
+	var mat := Materials.surface(family,Color(tint),false)
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
 	visual.material_override = mat
