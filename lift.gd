@@ -37,7 +37,8 @@ func _ready() -> void:
     add_child(shaft)
     var shaft_height := floor_height * (floors - 1) + 2.72
     for side in [-1.0, 1.0]:
-        _solid(shaft, Vector3(side * 1.25, shaft_height / 2, 0), Vector3(0.1, shaft_height, 2.6), "4e5654")
+        # End the side walls at the back of the landing portal, not on its visible face.
+        _solid(shaft, Vector3(side * 1.25, shaft_height / 2, -0.05), Vector3(0.1, shaft_height, 2.5), "4e5654")
     _solid(shaft, Vector3(0, shaft_height / 2, -1.25), Vector3(2.4, shaft_height, 0.1), "4e5654")
     _solid(shaft, Vector3(0, shaft_height + 0.05, 0), Vector3(2.6, 0.10, 2.6), "4e5654")
     for i in floors:
