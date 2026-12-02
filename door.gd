@@ -2,6 +2,7 @@ extends AnimatableBody3D
 
 const LockTools = preload("res://lock_tools.gd")
 const GameAudio = preload("res://game_audio.gd")
+const Materials = preload("res://surface_materials.gd")
 
 var opened := false
 var width := 1.5
@@ -14,17 +15,16 @@ var _padlock: Node3D
 
 func _ready() -> void:
 	rest_angle = rotation.y
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color("#34645e") if not roof else Color("#795642")
-	var trim := StandardMaterial3D.new()
-	trim.albedo_color = Color("#a99d81")
-	trim.metallic = 0.55
+	var tint := Color("#46786f") if not roof else Color("#8b6651")
+	if roof and lock_profile == "residential":
+		tint = Color("#777d81")
+	elif roof and lock_profile == "office":
+		tint = Color("#4c5f6b")
+	var paint := Materials.surface("painted",tint,false)
+	var trim := Materials.surface("metal",Color("#c5bba5"),false)
 	if glazed:
-		paint.albedo_color = Color("#36434a")
-		var pane := StandardMaterial3D.new()
-		pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		pane.albedo_color = Color(0.55,0.69,0.75,0.32)
-		pane.roughness = 0.25
+		paint = Materials.surface("metal",Color("#48575e"),false)
+		var pane := Materials.glazing(Color(0.65,0.78,0.84,0.25))
 		_part(Vector3(width-0.16,1.93,0.035),Vector3(width/2,1.09,0),pane)
 		for x in [0.045,width-0.045]:
 			_part(Vector3(0.09,2.13,0.085),Vector3(x,1.065,0),paint)
@@ -50,8 +50,7 @@ func _ready() -> void:
 				_part(Vector3(0.065,0.045,0.13),Vector3(width-0.13,y,side*0.072),trim)
 			_part(Vector3(0.045,0.36,0.045),Vector3(width-0.13,1.065,side*0.135),trim)
 	else:
-		var panel := StandardMaterial3D.new()
-		panel.albedo_color = Color("#47796d")
+		var panel := Materials.surface("painted",Color("#61938a"),false)
 		for side in [-1,1]:
 			for y in [0.52,1.48]:
 				_part(Vector3(width-0.27,0.76,0.032),Vector3(width/2,y,side*0.047),panel)
@@ -69,10 +68,7 @@ func _part(size: Vector3, center: Vector3, mat: Material) -> void:
 	add_child(item)
 
 func _lock_part(size: Vector3, offset: Vector3, color: Color) -> void:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.metallic = 0.7
-	material.roughness = 0.36
+	var material := Materials.surface("metal",color,false)
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var part := MeshInstance3D.new()
@@ -105,8 +101,7 @@ func _build_padlock() -> void:
 			disc.mesh = shape
 			disc.rotation.x = PI/2
 			disc.position.z = 0.082
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color("#b7c3c4")
+			var mat := Materials.surface("metal",Color("#b7c3c4"),false)
 			disc.material_override = mat
 			_padlock.add_child(disc)
 		"residential":
