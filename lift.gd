@@ -154,10 +154,7 @@ func _button(parent: Node3D, at: Vector3, dimensions: Vector3, index: int,
         part.mesh = disc
         part.rotation.x = PI/2
         part.position.z = 0 if rim else dimensions.z * 0.34
-        var metal := StandardMaterial3D.new()
-        metal.albedo_color = Color("#d5d4bd") if rim else Color("#404944")
-        metal.metallic = 0.58
-        metal.roughness = 0.37
+        var metal := Materials.surface("metal" if rim else "painted",Color("#d5d4bd") if rim else Color("#404944"),false)
         part.material_override = metal
         button.add_child(part)
         if rim:
