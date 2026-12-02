@@ -224,9 +224,16 @@ func bridge() -> void:
 	var span := right - left
 	var basis := Basis(Vector3.BACK,atan2(span.y,span.x))
 	var deck := (left+right)*0.5
-	sloped_box(deck-basis.y*0.16,Vector3(span.length()+0.06,0.32,6.84),"#636e72",basis)
+	# Extend the deck beneath the roof edges, with no foot-sized gaps.
+	sloped_box(deck-basis.y*0.16,Vector3(span.length()+0.24,0.32,6.84),"#636e72",basis)
 	for side in [-1,1]:
-		sloped_box(deck+basis.y*0.56+Vector3(0,0,side*3.35),Vector3(span.length()+0.06,1.12,0.12),"#34576a",basis)
+		var z: float = side*Skyline.BRIDGE_RAIL_Z
+		# The continuous sloping rail meets flat connectors on both roofs.
+		sloped_box(deck+basis.y*0.65+Vector3(0,0,z),Vector3(span.length()+0.08,1.30,0.20),"#34576a",basis)
+		for end in [-1,1]:
+			var edge: Vector3 = left if end == -1 else right
+			var join := edge+Vector3(end*0.42,0.65,z)
+			world._box(join,Vector3(0.88,1.30,0.20),"#34576a",true)
 
 
 func shop(at: Vector3) -> void:
