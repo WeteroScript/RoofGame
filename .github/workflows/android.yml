@@ -76,6 +76,18 @@ jobs:
             exit 1
           fi
 
+      - name: Smoke test railway and injuries
+        run: |
+          set -euo pipefail
+          timeout 120s godot --headless --path . --script res://tests/railway_smoke.gd > railway.log 2>&1 || {
+            cat railway.log
+            exit 1
+          }
+          cat railway.log
+          if grep -E "SCRIPT ERROR:|ERROR:" railway.log; then
+            exit 1
+          fi
+
       - name: Export debug APK
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
