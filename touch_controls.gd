@@ -4,8 +4,6 @@ extends Control
 var player: CharacterBody3D
 var action_available := false
 var hold_available := false
-var holding := false
-var _hold_finger := -1
 var running := false
 var movement := Vector2.ZERO
 
@@ -55,9 +53,6 @@ func set_hold_available(available: bool) -> void:
     if hold_available == available:
         return
     hold_available = available
-    if not available:
-        holding = false
-        _hold_finger = -1
     queue_redraw()
 
 
@@ -90,9 +85,8 @@ func _input(event: InputEvent) -> void:
 
 func _touch_down(index: int, point: Vector2) -> void:
     var s := _scale()
-    if hold_available and _hold_finger == -1 and point.distance_to(_hold_center()) < 64.0 * s:
-        _hold_finger = index
-        holding = true
+    if hold_available and point.distance_to(_hold_center()) < 64.0 * s:
+        player.call("press_hold")
     elif point.distance_to(_crawl_center()) < 49.0*s:
         player.call("toggle_crawl")
     elif point.distance_to(_run_center()) < 43.0 * s:
@@ -113,10 +107,7 @@ func _touch_down(index: int, point: Vector2) -> void:
 
 
 func _touch_up(index: int) -> void:
-    if index == _hold_finger:
-        _hold_finger = -1
-        holding = false
-    elif index == _move_finger:
+    if index == _move_finger:
         _move_finger = -1
         movement = Vector2.ZERO
     elif index == _look_finger:
@@ -157,9 +148,10 @@ func _draw() -> void:
 
     if hold_available:
         var grip := _hold_center()
+        var holding: bool = player.get("_holding")
         draw_circle(grip, 63.0*s, Color("#42775f") if holding else Color(0.42,0.28,0.18,0.83))
         draw_arc(grip,63.0*s,0,TAU,48,Color(1,1,1,0.6),2.0*s,true)
-        draw_string(ThemeDB.fallback_font,grip+Vector2(-61,5)*s,"ДЕРЖАТЬСЯ",HORIZONTAL_ALIGNMENT_CENTER,122*s,int(16*s),white)
+        draw_string(ThemeDB.fallback_font,grip+Vector2(-61,5)*s,"ОТПУСТИТЬ" if holding else "ДЕРЖАТЬСЯ",HORIZONTAL_ALIGNMENT_CENTER,122*s,int(16*s),white)
 
     # Only show the interaction button when the center ray hits something usable.
     if action_available:
@@ -199,8 +191,6 @@ func _run_center() -> Vector2:
 
 func reset_controls() -> void:
     movement = Vector2.ZERO
-    _hold_finger = -1
-    holding = false
     _move_finger = -1
     _look_finger = -1
     _jump_finger = -1
