@@ -8,6 +8,7 @@ var rest_angle := 0.0
 var roof := false
 var glazed := false
 var lock_stage := 0
+var lock_profile := "panel9"
 var _padlock: Node3D
 
 func _ready() -> void:
@@ -84,7 +85,13 @@ func _build_padlock() -> void:
 	_padlock = Node3D.new()
 	_padlock.position = Vector3(width - 0.25, 1.14, 0.14)
 	add_child(_padlock)
-	_lock_part(Vector3(0.23, 0.24, 0.12), Vector3(0, -0.07, 0), Color("#b49e60"))
+	var cases := {"panel9":"#b49e60","panel12":"#87949a","panel16":"#65717c","residential":"#a6b0ae","office":"#263e50"}
+	var case_size := Vector3(0.23,0.24,0.12) if lock_profile == "panel9" else Vector3(0.30,0.32,0.14)
+	_lock_part(case_size, Vector3(0, -0.07, 0), Color(cases[lock_profile]))
+	if lock_profile != "panel9":
+		_lock_part(Vector3(0.19,0.06,0.025),Vector3(0,0.015,0.078),Color("#28333b"))
+	if lock_profile == "office":
+		_lock_part(Vector3(0.035,0.035,0.025),Vector3(0.065,-0.09,0.078),Color("#72d8ae"))
 	_lock_part(Vector3(0.045, 0.16, 0.08), Vector3(-0.066, 0.145, 0), Color("#cfd4ca"))
 	_lock_part(Vector3(0.045, 0.16, 0.08), Vector3(0.066, 0.145, 0), Color("#cfd4ca"))
 	_lock_part(Vector3(0.18, 0.045, 0.08), Vector3(0, 0.205, 0), Color("#cfd4ca"))
@@ -95,18 +102,17 @@ func _physics_process(delta: float) -> void:
 
 func interact(player: Node3D) -> void:
 	if roof and lock_stage < 2:
-		if LockTools.stage_for(player.get("selected_item")) == lock_stage:
+		if player.get("selected_item") == LockTools.required(lock_profile, lock_stage):
 			player.call("play_lock", lock_stage, _unlock_stage)
 		return
 	opened = not opened
 
 
 func prompt(_player: Node3D) -> String:
-	if roof:
-		if lock_stage == 0:
-			return "Снять защиту замка · первый слот"
-		if lock_stage == 1:
-			return "Открыть замок · второй слот"
+	if roof and lock_stage < 2:
+		var item := LockTools.required(lock_profile, lock_stage)
+		var ready: bool = _player.get("selected_item") == item
+		return "%s · этап %d/2\nНужен предмет: %s%s" % [LockTools.profile_name(lock_profile),lock_stage+1,LockTools.label_for(item)," · выбран" if ready else " · откройте инвентарь"]
 	return ("Закрыть " if opened else "Открыть ") + ("дверь кровли" if roof else "дверь подъезда")
 
 func _unlock_stage() -> void:
