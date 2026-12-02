@@ -236,12 +236,12 @@ func flight(x: float, y: float, start_z: float, end_z: float) -> void:
 		var top := y+rise*(step+1)/count
 		var z := start_z+run*(step+0.5)/count
 		box(Vector3(x,top-0.09,z),Vector3(1.8,0.18,absf(run)/count),TREAD)
-		box(Vector3(x,top+0.008,z-signf(run)*0.20),Vector3(1.8,0.016,0.06),LIGHT)
+		box(Vector3(x,top+0.008,z-signf(run)*0.20),Vector3(1.76,0.016,0.06),LIGHT)
 	# Smooth collision ramp below the visual treads, as in the older houses.
 	var axes := Basis(Vector3.RIGHT,-atan2(rise,run) if run>0 else atan2(rise,-run))
 	var center := Vector3(x,y+rise/2,(start_z+end_z)/2)-axes.y*0.10
 	var length := sqrt(rise*rise+run*run)
-	world._instance("box",TREAD,origin+center-axes.y*0.13,Vector3(1.79,0.20,length),axes)
+	world._instance("box",TREAD,origin+center-axes.y*0.13,Vector3(1.76,0.20,length-0.04),axes)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(1.8,0.20,length)
 	var collision := CollisionShape3D.new()
