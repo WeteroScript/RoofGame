@@ -14,9 +14,9 @@ var departure := 540.0
 var board: Label3D
 var direction := -1.0
 var stopped := true
+var waiting_for_player := false
 var _motor: AudioStreamPlayer3D
 var _board_timer := 0.0
-var _markers: Array[Label3D] = []
 var _batch := {}
 
 func _ready() -> void:
@@ -35,11 +35,15 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(clock):
 		return
 	if stopped and clock.minutes >= departure:
-		stopped = false
-		GameAudio.play_at(self,"arrival",-7.0)
-		_motor.play()
-		for marker in _markers:
-			marker.hide()
+		if has_rider():
+			stopped = false
+			waiting_for_player = false
+			GameAudio.play_at(self,"arrival",-7.0)
+			_motor.play()
+		else:
+			departure = clock.minutes+30.0
+			waiting_for_player = true
+		_update_board()
 	if not stopped:
 		var destination := END_X if direction<0.0 else STATION_X
 		var distance := absf(destination-position.x)
@@ -55,8 +59,7 @@ func _physics_process(delta: float) -> void:
 			departure = clock.minutes+(90.0 if destination==STATION_X else 30.0)
 			_motor.stop()
 			GameAudio.play_at(self,"arrival",-8.0)
-			for marker in _markers:
-				marker.show()
+			waiting_for_player = false
 	_board_timer -= delta
 	if _board_timer <= 0.0:
 		_board_timer = 0.5
@@ -66,7 +69,7 @@ func _update_board() -> void:
 	if not is_instance_valid(board) or not is_instance_valid(clock):
 		return
 	var here := absf(position.x-STATION_X)<0.1 and stopped
-	var status := "Посадка открыта" if here else ("В пути" if not stopped else "На конечной")
+	var status := ("Ожидание игрока" if waiting_for_player else "Посадка открыта") if here else ("В пути" if not stopped else "На конечной")
 	var when: String = clock.format_time(departure) if here else "—"
 	board.text = "САПСАН  •  ПУТЬ 1\nОтправление  "+when+"\n"+status
 
@@ -132,30 +135,17 @@ func _build() -> void:
 		sign.pixel_size = 0.008
 		sign.modulate = Color("#e5edf1")
 		add_child(sign)
-	# Fictional boarding selector on the platform-facing side. All three are
-	# game-only categories and are available only while the shuttle is stopped.
-	for i in 3:
-		var label := Label3D.new()
-		label.text = ["ИГРОВАЯ ЗОНА · ГОЛОВНОЙ ВАГОН","ИГРОВАЯ ЗОНА · СЕКЦИЯ","ИГРОВАЯ ЗОНА · ВЕРХ"][i]
-		label.position = Vector3((i-1)*24.0,2.25,-1.62)
-		label.rotation.y = PI
-		label.font_size = 34
-		label.pixel_size = 0.007
-		label.modulate = Color("#9ff0d2")
-		add_child(label)
-		_markers.append(label)
 
-func prompt(player: Node3D) -> String:
-	if player.get("ride_train")==self:
-		return "Покинуть игровую зону" if stopped else "Удержание · дождитесь остановки"
-	if not stopped:
-		return ""
-	return "Войти в игровую зону поезда"
 
-func interact(player: Node3D) -> void:
-	if not stopped:
-		return
-	if player.get("ride_train")==self:
-		player.call("leave_train")
-	else:
-		player.call("open_train_menu",self)
+func has_rider() -> bool:
+	for player in get_tree().get_nodes_in_group("player"):
+		if player.get("ride_train")==self:
+			return true
+	return false
+
+func prompt(_player: Node3D) -> String:
+	return "Двери закрыты" if stopped else ""
+
+func interact(_player: Node3D) -> void:
+	# The sealed carriages never open or board a player.
+	pass
