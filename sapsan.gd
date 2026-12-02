@@ -10,7 +10,7 @@ const TOP_SPEED := 44.0
 const ACCEL := 1.5
 var speed := 0.0
 var clock: Node
-var departure := 450.0
+var departure := 540.0
 var board: Label3D
 var direction := -1.0
 var stopped := true
@@ -52,7 +52,7 @@ func _physics_process(delta: float) -> void:
 			speed = 0.0
 			stopped = true
 			direction = -direction
-			departure = clock.minutes+30.0
+			departure = clock.minutes+(90.0 if destination==STATION_X else 30.0)
 			_motor.stop()
 			GameAudio.play_at(self,"arrival",-8.0)
 			for marker in _markers:
