@@ -15,7 +15,11 @@ const Materials = preload("res://surface_materials.gd")
 const PlayerAvatar = preload("res://player_avatar.gd")
 const ImpactRagdoll = preload("res://impact_ragdoll.gd")
 var ride_train: Node3D
-var _ride_offset := Vector3.ZERO
+var _surface_climb: Node3D
+var _climb_normal := Vector3.ZERO
+var crawling := false
+const CRAWL_HEIGHT := 0.68
+const CRAWL_SPEED := 0.72
 var _ride_rope := false
 var _ride_load := 0.0
 var _ride_wind: AudioStreamPlayer
@@ -24,10 +28,6 @@ var _ride_gust := 0.0
 var _ride_gust_target := 0.0
 var _ride_gust_timer := 0.0
 var _injury_phase := 0.0
-var _train_access: Node3D
-var _access_stage := 0
-var _access_start := Vector3.ZERO
-var _ride_zone := 0
 var _holding := false
 var _clock_label := Label.new()
 var _ride_panel := VBoxContainer.new()
@@ -99,6 +99,7 @@ func _ready() -> void:
 		_bind("roof_jump", [KEY_SPACE])
 		_bind("roof_use", [KEY_E])
 		_bind("roof_hold", [KEY_F])
+		_bind("roof_crawl", [KEY_C])
 
 	var capsule := CapsuleShape3D.new()
 	capsule.height = 1.78
@@ -167,7 +168,7 @@ func rotate_view(screen_delta: Vector2) -> void:
 
 
 func toggle_camera() -> void:
-	if _inventory_open or _lock_game != null or _climbing or is_instance_valid(_train_access) or is_instance_valid(_ragdoll):
+	if _inventory_open or _lock_game != null or _climbing or is_instance_valid(_ragdoll):
 		return
 	_third_person = not _third_person
 	_avatar.rotation.y = 0.0
@@ -178,7 +179,7 @@ func toggle_camera() -> void:
 
 
 func _update_camera() -> void:
-	var pivot := Vector3(0,EYE_HEIGHT+sin(_stride)*_bob,0)
+	var pivot := Vector3(0,_eye_height()+sin(_stride)*_bob,0)
 	_camera.rotation.x = _pitch + (sin(_injury_phase*2.7)*0.012 if _injury_level==3 else 0.0)
 	if not _third_person:
 		_camera.position = pivot
@@ -215,7 +216,7 @@ func _update_camera() -> void:
 
 
 func _aim_sight() -> void:
-	var eye := to_global(Vector3(0,EYE_HEIGHT,0))
+	var eye := to_global(Vector3(0,_eye_height(),0))
 	var forward := -_camera.global_transform.basis.z
 	var end := eye + forward*REACH
 	if _third_person:
@@ -241,6 +242,10 @@ func press_use() -> void:
 
 func _input(event: InputEvent) -> void:
 	if OS.has_feature("mobile") or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	if event.is_action_pressed("roof_crawl"):
+		toggle_crawl()
+		get_viewport().set_input_as_handled()
 		return
 	if event.keycode == KEY_V:
 		toggle_camera()
@@ -275,29 +280,24 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_status(delta)
-	_camera_button.visible = not _inventory_open and _lock_game == null and not _climbing and not is_instance_valid(_train_access) and not is_instance_valid(_ragdoll)
+	_camera_button.visible = not _inventory_open and _lock_game == null and not _climbing and not is_instance_valid(_ragdoll)
 	if is_instance_valid(_ragdoll):
 		_update_ragdoll(delta)
 		return
-	if is_instance_valid(ride_train):
-		_update_ride(delta)
+	if is_instance_valid(_surface_climb):
+		_update_surface_climb(delta)
 		return
 	if _climbing:
 		_avatar.rotation.y = atan2(-_climb_facing.x,-_climb_facing.z)-rotation.y
 		_avatar.update_motion(delta,0.0,false,false,true)
-		if is_instance_valid(_train_access) and _access_stage in [1,4]:
-			_train_access.call("set_platform_height",global_position.y)
 		_update_camera()
-		return
-	if is_instance_valid(_train_access):
-		_update_train_access()
 		return
 	var captured := _looking and _lock_game == null and not _inventory_open
 	var stick := Vector2.ZERO
 	if captured:
 		stick = _touch_controls.movement if _touch_controls != null else Input.get_vector("roof_left", "roof_right", "roof_forward", "roof_back")
-	var running: bool = _touch_controls.running if _touch_controls != null else Input.is_action_pressed("roof_run")
-	var speed := (RUN_SPEED if running else WALK_SPEED)*float([1.0,0.84,0.66,0.48][_injury_level])
+	var running: bool = not crawling and (_touch_controls.running if _touch_controls != null else Input.is_action_pressed("roof_run"))
+	var speed := (CRAWL_SPEED if crawling else (RUN_SPEED if running else WALK_SPEED))*float([1.0,0.84,0.66,0.48][_injury_level])
 	var target := transform.basis * Vector3(stick.x, 0.0, stick.y) * speed
 	var planar := Vector2(velocity.x, velocity.z)
 	var acceleration := 11.0 if is_on_floor() else 2.0
@@ -306,7 +306,7 @@ func _physics_process(delta: float) -> void:
 		planar = planar.move_toward(Vector2(target.x, target.z), acceleration * delta)
 	velocity.x = planar.x
 	velocity.z = planar.y
-	if captured and _jump_queued and is_on_floor():
+	if captured and _jump_queued and is_on_floor() and not crawling:
 		GameAudio.play_ui(self, "jump", -13.0, randf_range(0.94,1.08))
 		velocity.y = sqrt(2.0 * GRAVITY * JUMP_HEIGHT)
 		_jump_visual = 0.30
@@ -318,6 +318,7 @@ func _physics_process(delta: float) -> void:
 	var fall_speed := velocity.y
 	var position_before := global_position
 	move_and_slide()
+	_sync_ride_contact()
 	if not grounded and is_on_floor() and fall_speed < -1.6:
 		GameAudio.play_ui(self, "land", clampf(-17.0-fall_speed*0.8,-16.0,-5.0))
 		_avatar.play_action("Land",0.25)
@@ -328,7 +329,10 @@ func _physics_process(delta: float) -> void:
 				return
 	if grounded and is_on_wall() and horizontal_motion.length_squared() > 0.0001 and velocity.y <= 0.0:
 		_try_step_up(horizontal_motion)
-	_recover_overlap(delta,position_before,not stick.is_zero_approx())
+	if not is_instance_valid(ride_train):
+		_recover_overlap(delta,position_before,not stick.is_zero_approx())
+	else:
+		_has_clear_position = false
 
 	var walking := is_on_floor() and not stick.is_zero_approx()
 	var pace := Vector2(velocity.x, velocity.z).length()
@@ -338,7 +342,7 @@ func _physics_process(delta: float) -> void:
 	var horizontal_distance := Vector2(moved.x,moved.z).length()
 	if captured and walking and horizontal_distance > 0.001:
 		_step_distance += horizontal_distance
-		var spacing := 1.03 if running else 0.72
+		var spacing := 0.50 if crawling else (1.03 if running else 0.72)
 		if _step_distance >= spacing:
 			_step_distance = fmod(_step_distance,spacing)
 			GameAudio.play_ui(self, "run" if running else "walk", -10.0 if running else -15.0, randf_range(0.88,1.14))
@@ -351,8 +355,13 @@ func _physics_process(delta: float) -> void:
 	if _third_person and stick.length_squared() > 0.01:
 		var heading := atan2(-stick.x,-stick.y)
 		_avatar.rotation.y = lerp_angle(_avatar.rotation.y,heading,1.0-exp(-delta*18.0))
-	_avatar.update_motion(delta,actual_pace,running,is_on_floor(),false,velocity.y)
+	_avatar.update_motion(delta,actual_pace,running,is_on_floor(),false,velocity.y,crawling)
+	if is_instance_valid(ride_train):
+		_update_ride(delta)
+		if is_instance_valid(_ragdoll):
+			return
 	if global_position.y < -12.0:
+		_clear_ride()
 		global_transform = _spawn
 		_apply_injury(3)
 		_has_clear_position = false
@@ -401,7 +410,7 @@ func _inside_solid(at: Vector3) -> bool:
 	# normal floor/stair contacts while detecting genuine body penetration.
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _clearance_probe
-	query.transform = Transform3D(Basis.IDENTITY,at+Vector3.UP*0.94)
+	query.transform = Transform3D(Basis.IDENTITY,at+Vector3.UP*(0.39 if crawling else 0.94))
 	query.collision_mask = collision_mask
 	query.exclude = [get_rid()]
 	return not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
@@ -550,7 +559,7 @@ func acquire_item(item_id: String) -> void:
 
 
 func toggle_inventory() -> void:
-	if _lock_game != null or _climbing or is_instance_valid(_train_access) or is_instance_valid(_ragdoll) or not is_instance_valid(_inventory_hud):
+	if _lock_game != null or _climbing or is_instance_valid(_surface_climb) or is_instance_valid(_ragdoll) or not is_instance_valid(_inventory_hud):
 		return
 	_inventory_open = not _inventory_open
 	GameAudio.play_ui(self, "click")
@@ -644,19 +653,20 @@ func _process(delta: float) -> void:
 		_tool_view.position.z = -0.76 - reach*0.25
 
 func _update_gestures(delta: float) -> void:
-	if is_instance_valid(_ragdoll) or is_instance_valid(ride_train):
+	if is_instance_valid(_ragdoll):
 		_gesture_view.hide()
 		return
-	_gesture_view.visible = not _third_person and (_climbing or (_reach_motion > 0.0 and selected_item.is_empty()))
+	var on_climb := _climbing or is_instance_valid(_surface_climb)
+	_gesture_view.visible = not _third_person and (on_climb or crawling or (_reach_motion > 0.0 and selected_item.is_empty()))
 	if not _gesture_view.visible:
 		return
-	if _climbing:
+	if on_climb or crawling:
 		_climb_visual_phase += delta*TAU/0.72
 		for i in 2:
 			var side := -1.0 if i == 0 else 1.0
 			var wave := sin(_climb_visual_phase+i*PI)
 			_gesture_arms[i].show()
-			_gesture_arms[i].position = Vector3(side*0.28,-0.18+wave*0.23,-0.65)
+			_gesture_arms[i].position = Vector3(side*0.28,-0.18+wave*0.10,-0.65+wave*0.15) if crawling else Vector3(side*0.28,-0.18+wave*0.23,-0.65)
 			_gesture_arms[i].rotation.x = -0.75-wave*0.25
 	else:
 		_gesture_arms[0].hide()
@@ -667,7 +677,7 @@ func _update_gestures(delta: float) -> void:
 
 
 func play_lock(stage: int, complete: Callable) -> void:
-	if _lock_game != null or _inventory_open or is_instance_valid(ride_train) or is_instance_valid(_train_access):
+	if _lock_game != null or _inventory_open or is_instance_valid(ride_train):
 		return
 	var game := preload("res://lock_game.gd").new()
 	game.stage = stage
@@ -719,155 +729,150 @@ func climb(points: Array[Vector3], facing := Vector3.FORWARD, complete := Callab
 			complete.call())
 
 
-func _access_path_clear(points: Array[Vector3]) -> bool:
-	var pose := global_transform
-	for point in points:
-		var motion := point-pose.origin
-		if motion.length()>0.001 and test_move(pose,motion):
-			return false
-		pose.origin = point
-	return true
+func _eye_height() -> float:
+	return 0.48 if crawling else EYE_HEIGHT
 
-func begin_train_access(device: Node3D) -> void:
-	if not is_instance_valid(device) or not device.available() or is_instance_valid(_train_access) or is_instance_valid(ride_train) or _inventory_open or _lock_game!=null or _climbing or is_instance_valid(_ragdoll):
+func toggle_crawl() -> void:
+	if _inventory_open or _lock_game!=null or _climbing or is_instance_valid(_surface_climb) or is_instance_valid(_ragdoll):
 		return
-	if global_position.distance_to(device.global_position)>REACH:
+	if not crawling and not is_on_floor():
 		return
-	var base: Vector3 = device.global_position
-	base.y = maxf(base.y,global_position.y)+0.04
-	var high := base
-	high.y = device.train.global_position.y+3.72
-	var points: Array[Vector3] = [base,high]
-	if not _access_path_clear(points):
-		_hint.text = "Игровой подъёмник: освободите проход"
-		return
-	_train_access = device
-	_access_start = global_position
-	_access_stage = 1
-	_hint.text = "Игровой подъём"
-	if _touch_controls != null:
-		_touch_controls.set_action_available(false)
-	climb(points,Vector3.BACK,func():
-		_access_stage = 2
-		_tool_view.hide())
+	if crawling:
+		var standing := CapsuleShape3D.new()
+		standing.radius = 0.31
+		standing.height = 1.78
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = standing
+		query.transform = Transform3D(Basis.IDENTITY,global_position+Vector3.UP*0.93)
+		query.exclude = [get_rid()]
+		query.collision_mask = collision_mask
+		if not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
+			return
+	_set_crawling(not crawling)
 
-func _update_train_access() -> void:
-	if _access_stage!=2:
-		return
-	_hint.text = "Перейти в игровую зону · прыжок: отмена"
-	if _touch_controls != null:
-		_touch_controls.set_action_available(true)
-	_update_camera()
-	velocity = Vector3.ZERO
-	if _jump_queued:
-		_jump_queued = false
-		_use_queued = false
-		_return_from_access()
-		return
-	if not _use_queued:
-		return
-	_use_queued = false
-	var device := _train_access
-	if not device.available():
-		_return_from_access()
-		return
-	var train: Node3D = device.train
-	var target := Vector3(device.global_position.x,global_position.y,train.global_position.z)
-	var points: Array[Vector3] = [target]
-	if not _access_path_clear(points):
-		_hint.text = "Игровой переход заблокирован"
-		return
-	_access_stage = 3
-	if _touch_controls != null:
-		_touch_controls.set_action_available(false)
-	climb(points,Vector3.BACK,func():
-		_finish_train_access(train,device))
-
-func _return_from_access() -> void:
-	var device := _train_access
-	var base: Vector3 = device.global_position
-	base.y = maxf(base.y,_access_start.y)+0.04
-	var points: Array[Vector3] = [base,_access_start]
-	if not _access_path_clear(points):
-		_hint.text = "Игровой спуск заблокирован"
-		return
-	_access_stage = 4
-	if _touch_controls!=null:
-		_touch_controls.set_action_available(false)
-	climb(points,Vector3.FORWARD,func():
-		_clear_train_access())
-
-func _clear_train_access() -> void:
-	if is_instance_valid(_train_access):
-		_train_access.call("reset_platform")
-	_train_access = null
-	_access_stage = 0
-	_hint.text = ""
+func _set_crawling(value: bool) -> void:
+	crawling = value
+	var capsule := _player_collider.shape as CapsuleShape3D
+	capsule.height = CRAWL_HEIGHT if crawling else 1.78
+	_player_collider.position.y = capsule.height*0.5
+	_clearance_probe.height = 0.60 if crawling else 1.58
 	_has_clear_position = false
+	_jump_queued = false
+	if _touch_controls!=null:
+		_touch_controls.queue_redraw()
+	_tool_view.visible = not _third_person and not selected_item.is_empty() and not crawling
 
-func _finish_train_access(train: Node3D, device: Node3D) -> void:
-	# The player has traversed the game-only animated access device.
-	# Preserve the actual final position as the local ride offset.
+func _sync_ride_contact() -> void:
+	var train: Node3D
+	if is_on_floor():
+		# Use the actual supporting body, not a zone or saved player offset.
+		for i in get_slide_collision_count():
+			var contact := get_slide_collision(i)
+			var body := contact.get_collider() as Node3D
+			if body!=null and body.is_in_group("sapsan") and contact.get_normal().dot(Vector3.UP)>0.7:
+				train = body
+				break
+		if train==null:
+			var ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.12,global_position-Vector3.UP*0.18)
+			ray.exclude = [get_rid()]
+			ray.collision_mask = collision_mask
+			var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+			if not hit.is_empty() and hit["collider"].is_in_group("sapsan"):
+				train = hit["collider"] as Node3D
+	if train==ride_train:
+		return
+	_clear_ride()
 	ride_train = train
-	_ride_zone = device.zone
-	_ride_offset = train.to_local(global_position)
-	_clear_train_access()
-	_ride_phase = 0.0
-	_ride_gust = 0.0
-	_ride_gust_target = 0.0
-	_ride_gust_timer = 0.0
-	_ride_load = 0.0
-	_ride_rope = false
-	_holding = false
-	_stuck_time = 0.0
-	velocity = Vector3.ZERO
-	_avatar.play_action("Reach",0.48)
-	_tool_view.hide()
-	GameAudio.play_ui(self,"equip")
+	if train!=null:
+		_ride_phase = 0.0
+		_ride_gust = 0.0
+		_ride_gust_target = 0.0
+		_ride_gust_timer = 0.0
 
-func leave_train() -> void:
-	if not is_instance_valid(ride_train) or not ride_train.stopped or _climbing:
-		return
-	var device: Node3D
-	for node in get_tree().get_nodes_in_group("train_access"):
-		if node.train==ride_train and node.zone==_ride_zone and node.available():
-			device = node
-			break
-	if not is_instance_valid(device):
-		return
-	var high: Vector3 = device.global_position
-	high.y = global_position.y
-	var base: Vector3 = device.global_position
-	base.y += 0.04
-	var points: Array[Vector3] = [high,base]
-	if not _access_path_clear(points):
-		_hint.text = "Игровой спуск заблокирован"
-		return
-	_train_access = device
-	_access_stage = 4
+func _clear_ride() -> void:
 	ride_train = null
 	_ride_rope = false
+	_ride_load = 0.0
 	_holding = false
 	_ride_panel.hide()
 	_stop_ride_wind()
-	if _touch_controls != null:
+	if _touch_controls!=null:
 		_touch_controls.set_hold_available(false)
+
+func train_prompt(train: Node3D) -> String:
+	if is_instance_valid(_surface_climb):
+		return "Отпустить"
+	if ride_train==train and selected_item=="rope":
+		return "Верёвка: снять" if _ride_rope else "Верёвка: использовать"
+	if train.stopped and not is_instance_valid(ride_train) and not crawling and is_on_floor():
+		return "Ухватиться"
+	return "Двери закрыты"
+
+func train_interact(train: Node3D) -> void:
+	if ride_train==train and selected_item=="rope":
+		_ride_rope = not _ride_rope
+		_avatar.play_action("Reach",0.48)
+		GameAudio.play_ui(self,"equip")
+		return
+	if not train.stopped or is_instance_valid(ride_train) or crawling or not is_on_floor() or _sight.get_collider()!=train:
+		return
+	# Generic fictional surface locomotion on the procedural game mesh.
+	var normal := _sight.get_collision_normal()
+	normal.y = 0.0
+	if normal.length()<0.5:
+		return
+	_surface_climb = train
+	_climb_normal = normal.normalized()
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	velocity = Vector3.ZERO
+	_has_clear_position = false
+	_tool_view.hide()
+
+func _update_surface_climb(delta: float) -> void:
+	_hint.text = "Джойстик · двигаться / прыжок · отпустить"
+	if _touch_controls!=null:
 		_touch_controls.set_action_available(false)
-	climb(points,Vector3.FORWARD,func():
-		_clear_train_access())
+	if _jump_queued or _use_queued or not _surface_climb.stopped:
+		_end_surface_climb()
+		return
+	var stick: Vector2 = _touch_controls.movement if _touch_controls!=null else Input.get_vector("roof_left","roof_right","roof_forward","roof_back")
+	var tangent := Vector3.UP.cross(_climb_normal)
+	# Manual motion only; releasing the joystick stops the avatar.
+	velocity = tangent*stick.x*0.8-Vector3.UP*stick.y*1.1-_climb_normal*0.10
+	move_and_slide()
+	var contact_ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.18,global_position+Vector3.UP*0.18-_climb_normal*0.65)
+	contact_ray.exclude = [get_rid()]
+	contact_ray.collision_mask = collision_mask
+	var contact := get_world_3d().direct_space_state.intersect_ray(contact_ray)
+	if contact.is_empty() or contact["collider"]!=_surface_climb:
+		# At a free edge, return to ordinary gravity and collision movement.
+		var intent := -stick.y
+		var normal := _climb_normal
+		_end_surface_climb()
+		if intent>0.1:
+			velocity = -normal*WALK_SPEED
+		return
+	_avatar.rotation.y = atan2(_climb_normal.x,_climb_normal.z)-rotation.y
+	_avatar.update_motion(delta if stick.length_squared()>0.01 else 0.0,0.0,false,false,true)
+	_update_camera()
+
+func _end_surface_climb() -> void:
+	_surface_climb = null
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	_jump_queued = false
+	_use_queued = false
+	velocity = Vector3.ZERO
+	_tool_view.visible = not _third_person and not selected_item.is_empty()
 
 func _update_ride(delta: float) -> void:
 	_ride_phase += delta
-	global_position = ride_train.to_global(_ride_offset)
-	velocity = Vector3.ZERO
-	_jump_queued = false
 	var moving: bool = not ride_train.stopped
-	if _touch_controls != null:
+	if _touch_controls!=null:
 		_touch_controls.set_hold_available(moving and not _inventory_open)
 	_holding = moving and not _inventory_open and (_touch_controls.holding if _touch_controls!=null else Input.is_action_pressed("roof_hold"))
 	# Deliberately fictional balance meter, not a physical air-force model.
 	_ride_gust_timer -= delta
-	if _ride_gust_timer <= 0.0:
+	if _ride_gust_timer<=0.0:
 		_ride_gust_timer = randf_range(5.0,10.0)
 		_ride_gust_target = randf_range(19.0,36.0) if randf()<0.22 else randf_range(0.0,11.0)
 	_ride_gust = move_toward(_ride_gust,_ride_gust_target,delta*8.0)
@@ -883,39 +888,10 @@ func _update_ride(delta: float) -> void:
 	_load_label.text = "Сопротивление воздуха: %d %%  %s\n%s" % [roundi(_ride_load),"· верёвка" if _ride_rope else "","Удержание" if _holding else "ДЕРЖАТЬСЯ · F" if not OS.has_feature("mobile") else "Держитесь!"]
 	_load_bar.value = _ride_load
 	_load_fill.bg_color = Color("#e45c56") if _ride_load>85.0 else (Color("#e6b96b") if _ride_load>70.0 else Color("#6de1b0"))
-	_hint.text = ""
-	var can_use := false
-	if not _inventory_open:
-		if not moving:
-			_hint.text = "Выйти из игровой зоны" if selected_item != "rope" else "Верёвка: снять" if _ride_rope else "Верёвка: закрепить в игровой зоне"
-			can_use = true
-		elif selected_item == "rope":
-			_hint.text = "Верёвка: снять" if _ride_rope else "Верёвка: закрепить в игровой зоне"
-			can_use = true
-		if _use_queued and can_use:
-			if selected_item == "rope":
-				_ride_rope = not _ride_rope
-				GameAudio.play_ui(self,"equip")
-			elif not moving:
-				leave_train()
-				_use_queued = false
-				return
-	if _touch_controls != null:
-		_touch_controls.set_action_available(can_use)
-	_use_queued = false
-	_avatar.play_action("Ride" if _holding else "Idle",0.2)
-	_avatar.update_motion(delta,0.0,false,true)
-	_update_camera()
 	if _ride_load>90.0:
 		var motion := Vector3(ride_train.direction*minf(ride_train.speed,10.0),0,-5.0)
 		var origin := global_position
-		ride_train = null
-		_ride_rope = false
-		_holding = false
-		if _touch_controls!=null:
-			_touch_controls.set_hold_available(false)
-		_ride_panel.hide()
-		_stop_ride_wind()
+		_clear_ride()
 		_apply_injury(3)
 		_start_ragdoll(origin,motion)
 
@@ -938,6 +914,9 @@ func _start_ragdoll(at: Vector3, motion: Vector3) -> void:
 		return
 	if _inventory_open:
 		toggle_inventory()
+	_clear_ride()
+	if crawling:
+		_set_crawling(false)
 	_ragdoll = ImpactRagdoll.new()
 	get_tree().current_scene.add_child(_ragdoll)
 	_ragdoll.build(at,rotation.y+_avatar.rotation.y,motion)
@@ -992,11 +971,11 @@ func _update_status(delta: float) -> void:
 	var clock := get_tree().get_first_node_in_group("game_clock")
 	if clock!=null:
 		_clock_label.text = clock.format_time(clock.minutes)
-	_clock_label.visible = _lock_game == null and not _inventory_open and not is_instance_valid(_train_access)
+	_clock_label.visible = _lock_game == null and not _inventory_open
 	_injury_left = maxf(0.0,_injury_left-delta)
 	if _injury_left<=0.0:
 		_injury_level = 0
-	_injury_label.visible = _injury_level>0 and _lock_game == null and not _inventory_open and not is_instance_valid(_train_access)
+	_injury_label.visible = _injury_level>0 and _lock_game == null and not _inventory_open
 	_injury_tint.visible = _injury_label.visible
 	_injury_tint.color.a = 0.045*_injury_level
 	_injury_phase += delta
