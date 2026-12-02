@@ -10,6 +10,8 @@ const REACH := 2.65
 const STEP_HEIGHT := 0.42
 const TouchControls = preload("res://touch_controls.gd")
 const InventoryHud = preload("res://inventory_hud.gd")
+const GameAudio = preload("res://game_audio.gd")
+var _step_distance := 0.0
 
 var _camera := Camera3D.new()
 var _sight := RayCast3D.new()
@@ -150,14 +152,18 @@ func _physics_process(delta: float) -> void:
 		planar = planar.move_toward(Vector2(target.x, target.z), acceleration * delta)
 	velocity.x = planar.x
 	velocity.z = planar.y
-	if _jump_queued and is_on_floor():
+	if captured and _jump_queued and is_on_floor():
+		GameAudio.play_ui(self, "jump", -13.0, randf_range(0.94,1.08))
 		velocity.y = sqrt(2.0 * GRAVITY * JUMP_HEIGHT)
 	elif not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	_jump_queued = false
 	var grounded := is_on_floor()
 	var horizontal_motion := Vector3(velocity.x, 0, velocity.z) * delta
+	var fall_speed := velocity.y
 	move_and_slide()
+	if not grounded and is_on_floor() and fall_speed < -1.6:
+		GameAudio.play_ui(self, "land", clampf(-17.0-fall_speed*0.8,-16.0,-5.0))
 	if grounded and is_on_wall() and horizontal_motion.length_squared() > 0.0001:
 		_try_step_up(horizontal_motion)
 
@@ -165,6 +171,16 @@ func _physics_process(delta: float) -> void:
 	var pace := Vector2(velocity.x, velocity.z).length()
 	if walking:
 		_stride = fmod(_stride + delta * pace * 7.0, TAU)
+	var moved := get_position_delta()
+	var horizontal_distance := Vector2(moved.x,moved.z).length()
+	if captured and walking and horizontal_distance > 0.001:
+		_step_distance += horizontal_distance
+		var spacing := 1.03 if running else 0.72
+		if _step_distance >= spacing:
+			_step_distance = fmod(_step_distance,spacing)
+			GameAudio.play_ui(self, "run" if running else "walk", -10.0 if running else -15.0, randf_range(0.88,1.14))
+	else:
+		_step_distance = 0.0
 	_bob = lerpf(_bob, 0.012 if walking else 0.0, minf(1.0, delta * 10.0))
 	_camera.position.y = EYE_HEIGHT + sin(_stride) * _bob
 	if global_position.y < -12.0:
@@ -269,6 +285,7 @@ func toggle_inventory() -> void:
 	if _lock_game != null or _climbing or not is_instance_valid(_inventory_hud):
 		return
 	_inventory_open = not _inventory_open
+	GameAudio.play_ui(self, "click")
 	_inventory_hud.call("set_open", _inventory_open)
 	_jump_queued = false
 	_use_queued = false
@@ -285,6 +302,7 @@ func select_item(item_id: String) -> void:
 	if not has_item(item_id):
 		return
 	selected_item = "" if selected_item == item_id else item_id
+	GameAudio.play_ui(self, "equip", -14.0)
 	_rebuild_hand_item()
 	if is_instance_valid(_inventory_hud):
 		_inventory_hud.call("refresh")
@@ -363,6 +381,7 @@ func climb(points: Array[Vector3]) -> void:
 	if _climbing:
 		return
 	_climbing = true
+	GameAudio.play_ui(self, "equip", -12.0)
 	velocity = Vector3.ZERO
 	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	var previous := global_position
