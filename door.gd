@@ -85,16 +85,38 @@ func _build_padlock() -> void:
 	_padlock = Node3D.new()
 	_padlock.position = Vector3(width - 0.25, 1.14, 0.14)
 	add_child(_padlock)
-	var cases := {"panel9":"#b49e60","panel12":"#87949a","panel16":"#65717c","residential":"#a6b0ae","office":"#263e50"}
-	var case_size := Vector3(0.23,0.24,0.12) if lock_profile == "panel9" else Vector3(0.30,0.32,0.14)
-	_lock_part(case_size, Vector3(0, -0.07, 0), Color(cases[lock_profile]))
-	if lock_profile != "panel9":
-		_lock_part(Vector3(0.19,0.06,0.025),Vector3(0,0.015,0.078),Color("#28333b"))
-	if lock_profile == "office":
-		_lock_part(Vector3(0.035,0.035,0.025),Vector3(0.065,-0.09,0.078),Color("#72d8ae"))
-	_lock_part(Vector3(0.045, 0.16, 0.08), Vector3(-0.066, 0.145, 0), Color("#cfd4ca"))
-	_lock_part(Vector3(0.045, 0.16, 0.08), Vector3(0.066, 0.145, 0), Color("#cfd4ca"))
-	_lock_part(Vector3(0.18, 0.045, 0.08), Vector3(0, 0.205, 0), Color("#cfd4ca"))
+	match lock_profile:
+		"panel9":
+			_lock_part(Vector3(0.23,0.24,0.12),Vector3(0,-0.07,0),Color("#b49e60"))
+			for side in [-1,1]:
+				_lock_part(Vector3(0.045,0.16,0.08),Vector3(side*0.066,0.145,0),Color("#cfd4ca"))
+			_lock_part(Vector3(0.18,0.045,0.08),Vector3(0,0.205,0),Color("#cfd4ca"))
+		"panel12":
+			_lock_part(Vector3(0.31,0.24,0.14),Vector3(0,-0.03,0),Color("#87949a"))
+			_lock_part(Vector3(0.19,0.11,0.025),Vector3(0,-0.03,0.078),Color("#34434a"))
+		"panel16":
+			_lock_part(Vector3(0.28,0.28,0.14),Vector3(0,0,0),Color("#65717c"))
+			var disc := MeshInstance3D.new()
+			var shape := CylinderMesh.new()
+			shape.top_radius = 0.105
+			shape.bottom_radius = 0.105
+			shape.height = 0.035
+			disc.mesh = shape
+			disc.rotation.x = PI/2
+			disc.position.z = 0.082
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color("#b7c3c4")
+			disc.material_override = mat
+			_padlock.add_child(disc)
+		"residential":
+			_lock_part(Vector3(0.24,0.39,0.12),Vector3(0,0,0),Color("#a6b0ae"))
+			_lock_part(Vector3(0.13,0.23,0.025),Vector3(0,0,0.068),Color("#40505a"))
+		"office":
+			_lock_part(Vector3(0.27,0.42,0.13),Vector3(0,0,0),Color("#263e50"))
+			_lock_part(Vector3(0.19,0.13,0.025),Vector3(0,0.075,0.073),Color("#77b4bd"))
+			for row in 2:
+				for col in 3:
+					_lock_part(Vector3(0.035,0.035,0.025),Vector3((col-1)*0.06,-0.05-row*0.055,0.073),Color("#a8c6c6"))
 
 
 func _physics_process(delta: float) -> void:
