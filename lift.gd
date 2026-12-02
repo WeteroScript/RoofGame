@@ -12,6 +12,10 @@ enum Phase { CLOSED, OPENING, OPEN, CLOSING, TRAVELLING }
 
 var floors: int = 9
 var floor_height := 3.0
+var travel_speed := TRAVEL_SPEED
+var acceleration := ACCELERATION
+# Two-stop express services can show the actual destination floor number.
+var express_top_floor := 0
 var current_floor := 0
 var phase := Phase.CLOSED
 var door_open := 0.0
@@ -69,7 +73,7 @@ func _build_landing(shaft: StaticBody3D, index: int) -> void:
     # The number above each landing always follows the travelling cabin.
     _mesh(shaft, Vector3(0, y + 2.46, 1.339), Vector3(0.75, 0.30, 0.055), "20332e")
     _landing_displays.append(_label(shaft, "01", Vector3(0, y + 2.40, 1.376), 0.0030))
-    _label(shaft, str(index + 1), Vector3(-1.04, y + 1.80, 1.328), 0.0026)
+    _label(shaft, str(_floor_number(index)), Vector3(-1.04, y + 1.80, 1.328), 0.0026)
 
     # Single-call landing station, typical of a residential passenger lift.
     _mesh(shaft, Vector3(1.02, y + 1.15, 1.34), Vector3(0.17, 0.31, 0.035), "888b82")
@@ -116,7 +120,7 @@ func _build_car() -> void:
         var col := i % columns
         var row := floori(i / float(columns))
         _button(panel, Vector3((col - (columns-1)*0.5)*0.118,first_row+row*row_pitch,0.055),
-            Vector3(0.115,0.112,0.045), i, "floor", str(i+1))
+            Vector3(0.115,0.112,0.045), i, "floor", str(_floor_number(i)))
     _button(panel, Vector3(-0.09,0.92,0.055), Vector3(0.13,0.12,0.045), -1, "open", "◁▷")
     _button(panel, Vector3(0.09,0.92,0.055), Vector3(0.13,0.12,0.045), -1, "close", "▷◁")
 
@@ -167,7 +171,7 @@ func request_floor(index: int) -> void:
         var target_y := index * floor_height
         var remaining := _destination * floor_height - _car_y
         var ahead := target_y - _car_y
-        if phase == Phase.TRAVELLING and signf(ahead) == signf(remaining) and absf(ahead) < absf(remaining) and absf(ahead) > _speed * _speed / (2 * ACCELERATION) + 0.12:
+        if phase == Phase.TRAVELLING and signf(ahead) == signf(remaining) and absf(ahead) < absf(remaining) and absf(ahead) > _speed * _speed / (2 * acceleration) + 0.12:
             _requests.push_front(_destination)
             _destination = index
         else:
@@ -229,8 +233,8 @@ func _physics_process(delta: float) -> void:
         Phase.TRAVELLING:
             var target_y := _destination * floor_height
             var distance := absf(target_y - _car_y)
-            var desired_speed := minf(TRAVEL_SPEED, sqrt(2.0 * ACCELERATION * distance))
-            _speed = move_toward(_speed, desired_speed, ACCELERATION * delta)
+            var desired_speed := minf(travel_speed, sqrt(2.0 * acceleration * distance))
+            _speed = move_toward(_speed, desired_speed, acceleration * delta)
             _car_y = move_toward(_car_y, target_y, _speed * delta)
             _car.position.y = _car_y
             if _car_y == target_y:
@@ -240,8 +244,14 @@ func _physics_process(delta: float) -> void:
     _update_indicators()
 
 
+func _floor_number(index: int) -> int:
+    return express_top_floor if express_top_floor > 0 and index == floors - 1 else index + 1
+
+
 func _update_indicators() -> void:
     var floor_shown := clampi(roundi(_car_y / floor_height) + 1, 1, floors)
+    if express_top_floor > 0:
+        floor_shown = clampi(1 + roundi(_car_y / floor_height * (express_top_floor - 1)), 1, express_top_floor)
     var direction := ""
     if phase == Phase.TRAVELLING:
         direction = " ▲" if _destination > current_floor else " ▼"
