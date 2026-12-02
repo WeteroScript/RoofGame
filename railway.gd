@@ -1,7 +1,6 @@
 extends RefCounted
 const Train = preload("res://sapsan.gd")
 const Gate = preload("res://station_gate.gd")
-const Terminal = preload("res://train_terminal.gd")
 const Materials = preload("res://surface_materials.gd")
 
 func build(world: Node3D, clock: Node) -> void:
@@ -78,11 +77,3 @@ func build(world: Node3D, clock: Node) -> void:
 	train.clock = clock
 	train.board = board
 	world.add_child(train)
-	for x in [Train.STATION_X,Train.END_X]:
-		for i in 4:
-			var terminal := Terminal.new()
-			terminal.train = train
-			terminal.stop_x = x
-			terminal.zone = i
-			terminal.position = Vector3(x+(i-1.5)*24.0,0.06,155.0)
-			world.add_child(terminal)
