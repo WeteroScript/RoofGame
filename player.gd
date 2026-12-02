@@ -11,6 +11,12 @@ const STEP_HEIGHT := 0.42
 const TouchControls = preload("res://touch_controls.gd")
 const InventoryHud = preload("res://inventory_hud.gd")
 const GameAudio = preload("res://game_audio.gd")
+const PlayerAvatar = preload("res://player_avatar.gd")
+const THIRD_DISTANCE := 3.2
+var _third_person := false
+var _avatar := PlayerAvatar.new()
+var _camera_probe := SphereShape3D.new()
+var _camera_button: Button
 var _step_distance := 0.0
 var _climb_sound_timer := 0.0
 
@@ -72,7 +78,11 @@ func _ready() -> void:
 	add_child(_camera)
 	_sight.target_position = Vector3.FORWARD * REACH
 	_sight.add_exception(self)
-	_camera.add_child(_sight)
+	add_child(_sight)
+	_sight.position.y = EYE_HEIGHT
+	_camera_probe.radius = 0.18
+	add_child(_avatar)
+	_avatar.hide()
 	_camera.add_child(_tool_view)
 	_tool_view.position = Vector3(0.42, -0.45, -0.76)
 	_tool_view.rotation_degrees = Vector3(-12, -16, -18)
@@ -93,9 +103,70 @@ func _bind(action: StringName, keys: Array) -> void:
 
 func rotate_view(screen_delta: Vector2) -> void:
 	var sensitivity := 0.0030 if OS.has_feature("mobile") else MOUSE_SENSITIVITY
-	rotate_y(-screen_delta.x * sensitivity)
+	var turn := -screen_delta.x * sensitivity
+	rotate_y(turn)
+	# Orbit independently of the visible character while standing still.
+	if _third_person:
+		_avatar.rotation.y = wrapf(_avatar.rotation.y-turn,-PI,PI)
 	_pitch = clampf(_pitch - screen_delta.y * sensitivity, -1.48, 1.48)
 	_camera.rotation.x = _pitch
+
+
+func toggle_camera() -> void:
+	if _inventory_open or _lock_game != null or _climbing:
+		return
+	_third_person = not _third_person
+	_avatar.rotation.y = 0.0
+	_avatar.visible = _third_person
+	_tool_view.visible = not _third_person and not selected_item.is_empty()
+	_camera_button.text = "КАМЕРА · 3 ЛИЦО" if _third_person else "КАМЕРА · 1 ЛИЦО"
+	GameAudio.play_ui(self, "click")
+
+
+func _update_camera() -> void:
+	var pivot := Vector3(0,EYE_HEIGHT+sin(_stride)*_bob,0)
+	_camera.rotation.x = _pitch
+	if not _third_person:
+		_camera.position = pivot
+		_avatar.hide()
+		return
+	# Sweep a sphere back from the eye to keep the camera out of walls.
+	var offset := Basis(Vector3.RIGHT,_pitch)*Vector3(0.65,0,THIRD_DISTANCE)
+	var start := to_global(pivot)
+	var motion := global_transform.basis*offset
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _camera_probe
+	query.transform = Transform3D(Basis.IDENTITY,start)
+	query.motion = motion
+	query.exclude = [get_rid()]
+	var fractions := space.cast_motion(query)
+	var fraction := fractions[0] if not fractions.is_empty() else 1.0
+	# A ray also handles cases where the sphere starts partially inside a wall.
+	var ray := PhysicsRayQueryParameters3D.create(start,start+motion)
+	ray.exclude = [get_rid()]
+	var hit := space.intersect_ray(ray)
+	if not hit.is_empty():
+		fraction = minf(fraction,maxf(0.0,(start.distance_to(hit["position"])-0.20)/motion.length()))
+	_camera.position = pivot+offset*fraction
+	_avatar.visible = offset.length()*fraction > 0.85
+
+
+func _aim_sight() -> void:
+	var eye := to_global(Vector3(0,EYE_HEIGHT,0))
+	var forward := -_camera.global_transform.basis.z
+	var end := eye + forward*REACH
+	if _third_person:
+		# Aim at the crosshair, but validate interaction from the player's eye.
+		var camera_origin := _camera.global_position
+		var aim := PhysicsRayQueryParameters3D.create(camera_origin,camera_origin+forward*(REACH+THIRD_DISTANCE+1.0))
+		aim.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(aim)
+		var aim_point: Vector3 = hit["position"] if not hit.is_empty() else aim.to
+		if eye.distance_to(aim_point) > 0.02 and (aim_point-eye).dot(forward) > 0.0:
+			end = eye+(aim_point-eye).normalized()*minf(REACH,eye.distance_to(aim_point)+0.05)
+	_sight.position = to_local(eye)
+	_sight.target_position = _sight.to_local(end)
 
 
 func press_jump() -> void:
@@ -108,6 +179,10 @@ func press_use() -> void:
 
 func _input(event: InputEvent) -> void:
 	if OS.has_feature("mobile") or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_V:
+		toggle_camera()
+		get_viewport().set_input_as_handled()
 		return
 	if event.keycode == KEY_I or (event.keycode == KEY_ESCAPE and _inventory_open):
 		toggle_inventory()
@@ -137,7 +212,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_camera_button.visible = not _inventory_open and _lock_game == null and not _climbing
 	if _climbing:
+		_avatar.update_motion(delta,0.0,false,false)
+		_update_camera()
 		return
 	var captured := _looking and _lock_game == null and not _inventory_open
 	var stick := Vector2.ZERO
@@ -183,12 +261,18 @@ func _physics_process(delta: float) -> void:
 	else:
 		_step_distance = 0.0
 	_bob = lerpf(_bob, 0.012 if walking else 0.0, minf(1.0, delta * 10.0))
-	_camera.position.y = EYE_HEIGHT + sin(_stride) * _bob
+	var actual_pace := horizontal_distance / maxf(delta,0.001) if walking else 0.0
+	if _third_person and walking and horizontal_distance > 0.001:
+		var direction := global_transform.basis.inverse()*Vector3(moved.x,0,moved.z)
+		_avatar.rotation.y = lerp_angle(_avatar.rotation.y,atan2(-direction.x,-direction.z),minf(1.0,delta*12.0))
+	_avatar.update_motion(delta,actual_pace,running,is_on_floor())
 	if global_position.y < -12.0:
 		global_transform = _spawn
 		velocity = Vector3.ZERO
 		_pitch = 0.0
 		_camera.rotation.x = 0.0
+	_update_camera()
+	_aim_sight()
 	_update_interaction(captured)
 
 
@@ -251,7 +335,18 @@ func _build_hud() -> void:
 	_hint.add_theme_constant_override("outline_size", 4)
 	layer.add_child(_inventory_hud)
 	_inventory_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_camera_button = Button.new()
+	layer.add_child(_camera_button)
+	_camera_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_camera_button.offset_left = -192
+	_camera_button.offset_right = -12
+	_camera_button.offset_top = 88
+	_camera_button.offset_bottom = 144
+	_camera_button.text = "КАМЕРА · 1 ЛИЦО"
+	_camera_button.add_theme_font_size_override("font_size",16)
+	_camera_button.pressed.connect(toggle_camera)
 	if OS.has_feature("mobile"):
+		_camera_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_touch_controls = TouchControls.new()
 		_touch_controls.player = self
 		layer.add_child(_touch_controls)
@@ -326,7 +421,7 @@ func _hand_box(size: Vector3, at: Vector3, tint: Color) -> void:
 func _rebuild_hand_item() -> void:
 	for piece in _tool_view.get_children():
 		piece.queue_free()
-	_tool_view.visible = not selected_item.is_empty()
+	_tool_view.visible = not _third_person and not selected_item.is_empty()
 	_equip_progress = 0.0
 	if selected_item.is_empty():
 		return
