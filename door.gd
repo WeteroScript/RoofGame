@@ -7,6 +7,7 @@ const Materials = preload("res://surface_materials.gd")
 var opened := false
 var width := 1.5
 var rest_angle := 0.0
+var swing_direction := -1.0
 var roof := false
 var glazed := false
 var lock_stage := 0
@@ -116,7 +117,7 @@ func _build_padlock() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var next_angle := move_toward(rotation.y,rest_angle+((PI*0.5 if roof else -PI*0.5) if opened else 0.0),delta*2.3)
+	var next_angle := move_toward(rotation.y,rest_angle+((PI*0.5 if roof else swing_direction*PI*0.5) if opened else 0.0),delta*2.3)
 	if is_equal_approx(next_angle,rotation.y):
 		return
 	# Do not swing a solid door into the player's capsule and pin it to a wall.
