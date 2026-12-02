@@ -175,7 +175,7 @@ func _update_camera() -> void:
 	# so a camera beside a parapet cannot end inside the bridge wall.
 	query.motion = Vector3.ZERO
 	for i in 5:
-		query.transform.origin = start+motion*fraction
+		query.transform = Transform3D(Basis.IDENTITY,start+motion*fraction)
 		if space.intersect_shape(query,1).is_empty():
 			break
 		fraction *= 0.5
