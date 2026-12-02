@@ -11,26 +11,26 @@ var _brace: MeshInstance3D
 func _ready() -> void:
 	# Raised flashing covers the slab joints around the opening.
 	for side in [-1, 1]:
-		_part(self, Vector3(side * 0.79, 0.026, 0), Vector3(0.292, 0.054, 1.86), "#4c5653")
-		_part(self, Vector3(0, 0.026, side * 0.79), Vector3(1.287, 0.054, 0.292), "#4c5653")
+		_part(self, Vector3(side * 0.79, 0.040, 0), Vector3(0.292, 0.060, 1.86), "#4c5653")
+		_part(self, Vector3(0, 0.040, side * 0.79), Vector3(1.286, 0.060, 0.292), "#4c5653")
 	for side in [-1, 1]:
-		_part(self, Vector3(side * 0.69, 0.10, 0), Vector3(0.08, 0.25, 1.44), "#656d69")
-		_part(self, Vector3(0, 0.10, side * 0.69), Vector3(1.30, 0.25, 0.08), "#656d69")
+		_part(self, Vector3(side * 0.69, 0.1575, 0), Vector3(0.08, 0.175, 1.46), "#656d69")
+		_part(self, Vector3(0, 0.1575, side * 0.69), Vector3(1.30, 0.175, 0.08), "#656d69")
 		_part(self, Vector3(side * 0.31, -1.42, -0.54), Vector3(0.045, 3.15, 0.055), "#967a51")
 	for i in 11:
 		_part(self, Vector3(0, -2.82 + i * 0.28, -0.54), Vector3(0.65, 0.035, 0.055), "#ac9b74")
 	# Keep the interaction surface within the visible rails.
 	_collision(self, Vector3(0,-1.42,-0.54), Vector3(0.68,3.15,0.10))
-	_lid.position = Vector3(0, 0.25, -0.73)
+	_lid.position = Vector3(0, 0.32, -0.74)
 	add_child(_lid)
 	for x in [-0.48, 0.48]:
-		_part(self, Vector3(x,0.23,-0.74), Vector3(0.20,0.10,0.13), "#89938f")
+		_part(self, Vector3(x,0.27,-0.79), Vector3(0.20,0.10,0.13), "#89938f")
 	for side in [-1,1]:
-		_part(_lid, Vector3(side*0.68,-0.061,0.73), Vector3(0.045,0.015,1.36), "#333b37")
-		_part(_lid, Vector3(0,-0.061,0.73+side*0.66), Vector3(1.30,0.015,0.045), "#333b37")
+		_part(_lid, Vector3(side*0.68,-0.064,0.73), Vector3(0.045,0.016,1.365), "#333b37")
+		_part(_lid, Vector3(0,-0.064,0.73+side*0.66), Vector3(1.315,0.016,0.045), "#333b37")
 	_part(_lid, Vector3(0,0,0.73), Vector3(1.52,0.11,1.48), "#566962")
 	for x in [-0.48,0.48]:
-		_part(_lid, Vector3(x,-0.07,0.73), Vector3(0.045,0.06,1.33), "#88928b")
+		_part(_lid, Vector3(x,-0.086,0.73), Vector3(0.045,0.06,1.31), "#88928b")
 	for y in [-0.11,0.11]:
 		_part(_lid, Vector3(0,y,1.22), Vector3(0.30,0.04,0.05), "#b0b4a2")
 		for x in [-0.13,0.13]:
@@ -65,7 +65,8 @@ func _physics_process(delta: float) -> void:
 	_angle = move_toward(_angle, 1.65 if opened else 0.0, delta * 1.7)
 	_lid.rotation.x = -_angle
 	var foot := Vector3(0.59,0.08,-0.20)
-	var end := _lid.position + Basis(Vector3.RIGHT,-_angle) * Vector3(0.59,-0.08,0.96)
+	var end := _lid.position + Basis(Vector3.RIGHT,-_angle) * Vector3(0.59,-0.09,0.96)
+	_brace.visible = _angle > 0.04
 	_brace.transform = Transform3D(Basis.looking_at((end-foot).normalized()).scaled_local(Vector3(1,1,end.distance_to(foot))), (foot+end)*0.5)
 
 func prompt(player: Node3D) -> String:
@@ -95,7 +96,7 @@ func interact(player: Node3D) -> void:
 		path = [ledge, top, bottom]
 	else:
 		path = [bottom, top, ledge]
-	player.call("climb", path)
+	player.call("climb", path, -global_transform.basis.z)
 
 class Lid extends AnimatableBody3D:
 	func prompt(player: Node3D) -> String:
