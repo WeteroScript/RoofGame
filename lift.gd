@@ -106,13 +106,15 @@ func _build_car() -> void:
     _car.add_child(panel)
     var columns := maxi(4,ceili(floors/5.0))
     var panel_width := maxf(0.51,columns*0.118+0.04)
+    var row_pitch := 0.135 if floors>16 else 0.145
+    var first_row := 1.12 if floors>16 else 1.14
     _mesh(panel, Vector3(0,1.35,0), Vector3(panel_width,1.25,0.04), "96998f")
     _mesh(panel, Vector3(0,1.83,0.026), Vector3(0.41,0.16,0.025), "202c28")
     _indicator = _label(panel, "01", Vector3(0,1.83,0.046), 0.0017)
     for i in floors:
         var col := i % columns
         var row := floori(i / float(columns))
-        _button(panel, Vector3((col - (columns-1)*0.5)*0.118,1.14+row*0.145,0.055),
+        _button(panel, Vector3((col - (columns-1)*0.5)*0.118,first_row+row*row_pitch,0.055),
             Vector3(0.115,0.112,0.045), i, "floor", str(i+1))
     _button(panel, Vector3(-0.09,0.92,0.055), Vector3(0.13,0.12,0.045), -1, "open", "◁▷")
     _button(panel, Vector3(0.09,0.92,0.055), Vector3(0.13,0.12,0.045), -1, "close", "▷◁")
