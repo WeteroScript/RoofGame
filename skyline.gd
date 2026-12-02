@@ -214,8 +214,8 @@ func office_interior(y: float, levels: int) -> void:
 			part(Vector3(x,y+0.79,z+signf(z+1.9)*0.16),Vector3(0.36,0.60,0.08),DARK)
 	part(Vector3(3.4,y+1.62,-3.56),Vector3(1.25,0.86,0.06),DARK)
 	# Open-plan workstations and a lounge leave the central access corridor clear.
-	for x in [-3.2,3.2]:
-		for z in [2.25,3.60]:
+	for x in [-3.0,3.0]:
+		for z in [2.10,3.35]:
 			part(Vector3(x,y+0.75,z),Vector3(1.18,0.12,0.65),STONE,true)
 			for side in [-1,1]:
 				part(Vector3(x+side*0.48,y+0.345,z),Vector3(0.08,0.69,0.55),METAL,true)
@@ -261,7 +261,7 @@ func roof(height: float, bridge_side: int, profile: int, top_floor: float) -> vo
 	for side in [-1,1]:
 		for z in [0.0,0.97]:
 			part(Vector3(side*7,height+0.035,z),Vector3(0.94,0.07,0.90),STONE)
-	part(Vector3(-2.7,height+0.035,1.64),Vector3(0.62,0.07,0.36),STONE)
+	part(Vector3(-2.7,height+0.035,1.435),Vector3(0.62,0.07,0.07),STONE)
 	# Service housing above the lift shaft, plus the rear mechanical plant.
 	part(Vector3(0,height+0.62,0),Vector3(1.65,1.24,1.65),STONE,true)
 	part(Vector3(0,height+1.29,0),Vector3(1.77,0.10,1.77),MEMBRANE)
