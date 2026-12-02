@@ -29,6 +29,9 @@ var _reticle := ColorRect.new()
 var _touch_controls
 var _inventory_hud: Control
 var _tool_view := Node3D.new()
+var _gesture_view := Node3D.new()
+var _gesture_arms: Array[Node3D] = []
+var _climb_visual_phase := 0.0
 var _equip_progress := 1.0
 var _items := {}
 var _inventory_open := false
@@ -90,6 +93,14 @@ func _ready() -> void:
 	_tool_view.position = Vector3(0.42, -0.45, -0.76)
 	_tool_view.rotation_degrees = Vector3(-12, -16, -18)
 	_tool_view.visible = false
+	_camera.add_child(_gesture_view)
+	for side in [-1,1]:
+		var arm := Node3D.new()
+		_gesture_view.add_child(arm)
+		_gesture_arms.append(arm)
+		_hand_box(Vector3(0.13,0.13,0.31),Vector3(0,0,0.10),Color("#343e47"),arm)
+		_hand_box(Vector3(0.11,0.085,0.14),Vector3(0,0,-0.10),Color("#b48b69"),arm)
+	_gesture_view.hide()
 	_build_hud()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if OS.has_feature("mobile") else Input.MOUSE_MODE_CAPTURED
 
@@ -418,7 +429,7 @@ func select_item(item_id: String) -> void:
 		_inventory_hud.call("refresh")
 
 
-func _hand_box(size: Vector3, at: Vector3, tint: Color) -> void:
+func _hand_box(size: Vector3, at: Vector3, tint: Color, parent: Node3D = null) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var mat := StandardMaterial3D.new()
@@ -429,7 +440,7 @@ func _hand_box(size: Vector3, at: Vector3, tint: Color) -> void:
 	piece.mesh = mesh
 	piece.material_override = mat
 	piece.position = at
-	_tool_view.add_child(piece)
+	(parent if parent != null else _tool_view).add_child(piece)
 
 
 func _rebuild_hand_item() -> void:
@@ -454,6 +465,7 @@ func _rebuild_hand_item() -> void:
 func _process(delta: float) -> void:
 	_reach_motion = maxf(0.0,_reach_motion-delta)
 	_jump_visual = move_toward(_jump_visual,0.0,delta)
+	_update_gestures(delta)
 	if _climbing:
 		_climb_sound_timer -= delta
 		if _climb_sound_timer <= 0.0:
@@ -468,6 +480,26 @@ func _process(delta: float) -> void:
 		var reach := sin(PI*_reach_motion/0.48)
 		_tool_view.position.y = -0.45 - (1.0 - _equip_progress) * 0.46 + reach*0.12 - absf(_jump_visual)*0.20
 		_tool_view.position.z = -0.76 - reach*0.25
+
+func _update_gestures(delta: float) -> void:
+	_gesture_view.visible = not _third_person and (_climbing or (_reach_motion > 0.0 and selected_item.is_empty()))
+	if not _gesture_view.visible:
+		return
+	if _climbing:
+		_climb_visual_phase += delta*TAU/0.72
+		for i in 2:
+			var side := -1.0 if i == 0 else 1.0
+			var wave := sin(_climb_visual_phase+i*PI)
+			_gesture_arms[i].show()
+			_gesture_arms[i].position = Vector3(side*0.28,-0.18+wave*0.23,-0.65)
+			_gesture_arms[i].rotation.x = -0.75-wave*0.25
+	else:
+		_gesture_arms[0].hide()
+		_gesture_arms[1].show()
+		var reach := sin(PI*_reach_motion/0.48)
+		_gesture_arms[1].position = Vector3(0.31,-0.45+reach*0.26,-0.65-reach*0.30)
+		_gesture_arms[1].rotation.x = -0.15
+
 
 func play_lock(stage: int, complete: Callable) -> void:
 	if _lock_game != null or _inventory_open:
@@ -501,6 +533,7 @@ func climb(points: Array[Vector3], facing := Vector3.FORWARD) -> void:
 		return
 	_climbing = true
 	_climb_facing = facing
+	_climb_visual_phase = 0.0
 	_tool_view.hide()
 	_climb_sound_timer = 0.0
 	GameAudio.play_ui(self, "equip", -12.0)
