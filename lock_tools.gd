@@ -1,6 +1,7 @@
 extends RefCounted
 
-# Tuning values are timing-bar speed or seconds to memorize the game sequence.
+# Each building profile requires a distinct pair of inventory items.
+# The challenges are abstract game puzzles, not real lock mechanisms.
 const COVER := {
 	"screwdriver": ["Отвёртка", 85.0],
 	"hex_key": ["Шестигранник", 78.0],
@@ -25,3 +26,31 @@ static func stage_for(item: String) -> int:
 
 static func label_for(item: String) -> String:
 	return COVER[item][0] if COVER.has(item) else LOCK[item][0]
+
+const PROFILES := {
+	"panel9": ["Навесной замок", "screwdriver", "lockpick"],
+	"panel12": ["Кассетный замок", "hex_key", "hook"],
+	"panel16": ["Дисковый замок", "bit_driver", "rake"],
+	"residential": ["Защитный модуль ЖК", "pliers", "diamond"],
+	"office": ["Электронный модуль башни", "ratchet", "probe"],
+}
+
+const GAMES := {
+	"screwdriver": "timing", "lockpick": "memory",
+	"hex_key": "grid", "hook": "order",
+	"bit_driver": "sum", "rake": "timing",
+	"pliers": "memory", "diamond": "sum",
+	"ratchet": "order", "probe": "grid",
+}
+
+static func item_ids() -> Array:
+	return COVER.keys() + LOCK.keys()
+
+static func required(profile: String, stage: int) -> String:
+	return PROFILES[profile][stage+1]
+
+static func profile_name(profile: String) -> String:
+	return PROFILES[profile][0]
+
+static func game_for(item: String) -> String:
+	return GAMES[item]
