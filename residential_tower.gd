@@ -188,6 +188,7 @@ func shell(height: float) -> void:
 func circulation(levels: int, number: int) -> void:
 	var lift := Lift.new()
 	lift.name = "ResidentialLift%d" % number
+	lift.decor_style = "residential"
 	lift.floors = levels
 	lift.floor_height = STOREY
 	lift.position = origin+Vector3(2.1,0,-2.0)
