@@ -188,13 +188,14 @@ func circulation(levels: int, number: int) -> void:
 		var y := i*STOREY
 		if i > 0:
 			box(Vector3(0,y-0.10,(HALL_END+STAIR_FRONT)/2),Vector3(9.6,0.20,HALL_END-STAIR_FRONT),TILE,true)
-			city.add_sign("%02d ЭТАЖ" % (i+1),origin+Vector3(0,y+2.55,HALL_END-0.13),0.006,PI)
+			city.add_sign("%02d ЭТАЖ" % (i+1),origin+Vector3(-2.30,y+2.55,HALL_END-0.13),0.006,PI)
 			# Four closed apartment entrances face the landing; no apartment interiors.
 			for x in [-3.45,-1.15,1.15,3.45]:
 				apartment_door(Vector3(x,y,HALL_END-0.10),PI)
+			var wall_x := 4.71 if i == 1 else CORE_HALF
 			for side in [-1,1]:
-				box(Vector3(side*4.60,y+0.10,1.20),Vector3(0.08,0.20,3.6),FRAME)
-				apartment_door(Vector3(side*4.60,y,1.45),-side*PI/2)
+				box(Vector3(side*(wall_x-0.04),y+0.10,1.20),Vector3(0.08,0.20,3.6),FRAME)
+				apartment_door(Vector3(side*(wall_x-0.005),y,1.45),-side*PI/2)
 				box(Vector3(side*2.35,y+2.94,1.35),Vector3(2.40,0.045,0.13),WARM_LIGHT)
 			# Short divider separates the two apartment alcoves without blocking circulation.
 			box(Vector3(0,y+1.425,HALL_END-0.70),Vector3(0.18,2.85,1.20),LINER,true)
