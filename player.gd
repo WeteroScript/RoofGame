@@ -12,6 +12,7 @@ const TouchControls = preload("res://touch_controls.gd")
 const InventoryHud = preload("res://inventory_hud.gd")
 const GameAudio = preload("res://game_audio.gd")
 var _step_distance := 0.0
+var _climb_sound_timer := 0.0
 
 var _camera := Camera3D.new()
 var _sight := RayCast3D.new()
@@ -342,6 +343,11 @@ func _rebuild_hand_item() -> void:
 
 
 func _process(delta: float) -> void:
+	if _climbing:
+		_climb_sound_timer -= delta
+		if _climb_sound_timer <= 0.0:
+			_climb_sound_timer = 0.36
+			GameAudio.play_ui(self, "metal_drop", -20.0, randf_range(1.15,1.4))
 	_fps_interval -= delta
 	if _fps_interval <= 0:
 		_fps.text = "%d FPS" % Engine.get_frames_per_second()
@@ -381,6 +387,7 @@ func climb(points: Array[Vector3]) -> void:
 	if _climbing:
 		return
 	_climbing = true
+	_climb_sound_timer = 0.0
 	GameAudio.play_ui(self, "equip", -12.0)
 	velocity = Vector3.ZERO
 	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
