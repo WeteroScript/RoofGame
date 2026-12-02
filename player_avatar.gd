@@ -75,6 +75,8 @@ func update_motion(delta: float, pace: float, running: bool, grounded: bool, cli
 		name = "Climb"
 	elif not grounded:
 		name = "Jump" if vertical_speed > 0.0 else "Fall"
+	elif _action_time>0.0 and _action=="Exhausted":
+		name = "Exhausted"
 	elif prone:
 		name = "Crawl" if moving else "CrawlIdle"
 	elif _action_time > 0.0:
@@ -223,6 +225,8 @@ func _install_actions() -> void:
 	_make_clip(library,"Climb",0.72,[climb_a,climb_b,climb_a],true)
 	var ride := _pose(Vector4(22,-38,22,-38),Vector4(-27,38,-27,38),-5)
 	_make_clip(library,"Ride",1.0,[ride,ride],true)
+	var tired := _pose(Vector4(8,-18,8,-18),Vector4(-8,12,-8,12),12)
+	_make_clip(library,"Exhausted",0.30,[ride,tired,tired])
 	var crawl_idle := _pose(Vector4(4,-12,4,-12),Vector4(-110,45,-110,45),0)
 	var crawl_a := _pose(Vector4(12,-36,3,-8),Vector4(-125,35,-80,60),0)
 	var crawl_b := _pose(Vector4(3,-8,12,-36),Vector4(-80,60,-125,35),0)
