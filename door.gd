@@ -162,7 +162,7 @@ func _break_lock() -> void:
 	# Split the actual box geometry, including the face plates and shackle,
 	# into exactly two independent bodies. A curved decorative disc is omitted.
 	for side in [-1,1]:
-		var offset := casing.position + Vector3.UP*side*casing_mesh.size.y*0.25
+		var offset: Vector3 = casing.position + Vector3.UP*side*casing_mesh.size.y*0.25
 		var piece := RigidBody3D.new()
 		piece.name = "BrokenLockHalf"
 		piece.mass = 0.18
