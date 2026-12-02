@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Lift = preload("res://lift.gd")
+const Door = preload("res://door.gd")
+const MEMBRANE := "#424950"
 const STONE := "#d0c8b7"
 const BRASS := "#b58a54"
 const DARK := "#243740"
@@ -30,6 +33,12 @@ func build(expansion: RefCounted) -> void:
 	polished.albedo_color = Color(FLOOR)
 	polished.roughness = 0.32
 	world._materials[FLOOR] = polished
+	var membrane := StandardMaterial3D.new()
+	membrane.albedo_color = Color(MEMBRANE)
+	membrane.albedo_texture = preload("res://textures/bitumen.jpg")
+	membrane.uv1_scale = Vector3(12,10,1)
+	membrane.roughness = 0.96
+	world._materials[MEMBRANE] = membrane
 	var luminaire := StandardMaterial3D.new()
 	luminaire.albedo_color = Color("#fff0c4")
 	luminaire.emission_enabled = true
@@ -44,9 +53,11 @@ func build(expansion: RefCounted) -> void:
 func tower(at: Vector3, height: float, levels: int, title: String, tint: String, bridge_side: int, profile: int, scale_xz: float) -> void:
 	origin = at
 	footprint_scale = scale_xz
-	lobby(title, height)
 	var storey := (height-6.1)/(levels-2)
-	# Keep the lobby hollow; stack the exterior shell above its ceiling.
+	var top_floor := height-storey
+	lobby(title)
+	# Keep the lobby and the top office level playable. The central lift shaft
+	# remains empty through every sealed intermediate storey.
 	var upper_width := 16.0
 	var upper_depth := 15.0
 	for level in range(2,levels):
@@ -65,10 +76,16 @@ func tower(at: Vector3, height: float, levels: int, title: String, tint: String,
 		upper_width = 16.0 * scale_factor
 		upper_depth = 15.0 * scale_factor
 		var deck := 6.1+(level-2)*storey
-		var section_height := storey-0.25 if level == levels - 1 else storey
-		part(Vector3(0,deck+section_height/2,0),Vector3(upper_width,section_height,upper_depth),tint,true,yaw)
-		part(Vector3(0,deck+0.12,0),Vector3(upper_width+0.10,0.24,upper_depth+0.10),DARK,false,yaw)
 		var axes := Basis(Vector3.UP,yaw)
+		if level == levels-1:
+			office_shell(deck,storey,upper_width,upper_depth,yaw)
+		else:
+			var section_height := storey-0.20 if level == levels-2 else storey
+			shaft_section(deck+section_height/2,section_height,upper_width,upper_depth,1.0,yaw,tint)
+		# Exterior bands are strips, not full solid slabs through the shaft.
+		for side in [-1,1]:
+			part(axes*Vector3(0,deck+0.12,side*(upper_depth/2+0.03)),Vector3(upper_width+0.10,0.24,0.14),DARK,false,yaw)
+			part(axes*Vector3(side*(upper_width/2+0.03),deck+0.12,0),Vector3(0.14,0.24,upper_depth-0.10),DARK,false,yaw)
 		var mullions := BRASS if profile == 1 else METAL
 		for side in [-1,1]:
 			for bay in range(1,8):
@@ -78,11 +95,31 @@ func tower(at: Vector3, height: float, levels: int, title: String, tint: String,
 				part(axes*Vector3(side*(upper_width/2+0.035),deck+storey*0.52,z),Vector3(0.06,storey-0.29,0.067),mullions,false,yaw)
 			if level % 4 == 1:
 				part(axes*Vector3(0,deck+storey-0.34,side*(upper_depth/2+0.041)),Vector3(upper_width-0.08,0.22,0.08),"#7198aa",false,yaw)
-	roof(height, bridge_side, profile)
+	office_interior(top_floor,levels)
+	roof(height,bridge_side,profile,top_floor)
+	var lift := Lift.new()
+	lift.name = "OfficeLift_%s" % title
+	lift.floors = 2
+	lift.floor_height = top_floor
+	lift.express_top_floor = levels
+	lift.travel_speed = 8.0
+	lift.acceleration = 1.6
+	lift.position = origin
+	world.add_child(lift)
 
-func lobby(title: String, height: float) -> void:
-	part(Vector3(0,-0.06,0),Vector3(16,0.15,15),FLOOR,true)
-	part(Vector3(0,5.97,0),Vector3(16.2,0.24,15.2),STONE,true)
+
+# Four non-overlapping strips around a centred square opening.
+func shaft_section(y: float, thickness: float, w: float, d: float, hole: float, yaw: float, tint: String) -> void:
+	var axes := Basis(Vector3.UP,yaw)
+	for side in [-1,1]:
+		part(axes*Vector3(side*(w/2+hole)/2,y,0),Vector3(w/2-hole,thickness,d),tint,true,yaw)
+		part(axes*Vector3(0,y,side*(d/2+hole)/2),Vector3(hole*2,thickness,d/2-hole),tint,true,yaw)
+
+
+func lobby(title: String) -> void:
+	var shaft_half := 1.30/footprint_scale
+	shaft_section(-0.075,0.15,16,15,shaft_half,0.0,FLOOR)
+	shaft_section(5.97,0.24,16.2,15.2,1.0,0.0,STONE)
 	part(Vector3(0,2.95,-7.35),Vector3(16,5.9,0.28),STONE,true)
 	for side in [-1,1]:
 		part(Vector3(side*7.93,2.95,0),Vector3(0.13,5.9,15),WINDOW,true)
@@ -100,29 +137,105 @@ func lobby(title: String, height: float) -> void:
 		part(Vector3(side*6.1,0.32,-1),Vector3(1.05,0.65,1.05),DARK,true)
 		world._instance("leaves", "#628476",place(Vector3(side*6.1,1.12,-1)),Vector3(1.25,1.45,1.25))
 	light(Vector3(0,5.25,-2.5), 10.0, 0.65)
+	# Keep decorative joints out of the moving cabin.
 	for x in range(-7,8):
-		part(Vector3(x,0.017,0),Vector3(0.013,0.012,14.7),"#a9a09a")
+		if x != 0:
+			part(Vector3(x,0.008,0),Vector3(0.013,0.012,14.7),"#a9a09a")
+		else:
+			for side in [-1,1]:
+				part(Vector3(0,0.008,side*(7.35+shaft_half)/2),Vector3(0.013,0.012,7.35-shaft_half),"#a9a09a")
 	for z in range(-7,8):
-		part(Vector3(0,0.022,z),Vector3(15.7,0.012,0.013),"#a9a09a")
+		if z != 0:
+			part(Vector3(0,0.011,z),Vector3(15.7,0.012,0.013),"#a9a09a")
+		else:
+			for side in [-1,1]:
+				part(Vector3(side*(7.85+shaft_half)/2,0.011,0),Vector3(7.85-shaft_half,0.012,0.013),"#a9a09a")
 	part(Vector3(0,4.45,7.44),Vector3(3.44,2.90,0.13),WINDOW,true)
 	part(Vector3(0,3.04,8.05),Vector3(4.5,0.21,1.25),DARK)
 	city.add_sign(title, place(Vector3(0,3.48,7.57)),0.018)
 	part(Vector3(4.4,0.57,-3.9),Vector3(2.2,1.14,0.9),STONE,true)
 	part(Vector3(4.4,0.95,-3.42),Vector3(2.0,0.09,0.05),BRASS)
-	lift_portal(-6.75,0.0)
-	city.add_sign("СМОТРОВАЯ",place(Vector3(0,2.61,-6.51)),0.011)
-	city.terminal(place(Vector3(0,1.14,-6.75))+Vector3.FORWARD*-0.32,"Экспресс-лифт · на крышу",
-		place(Vector3(0,height,3.95)),"#216563")
-
-func lift_portal(z: float, y: float) -> void:
-	world._box(place(Vector3(0,y+1.23,z)),Vector3(2.45,2.46,0.22),BRASS)
+	# Glazed entrance and reception, with a clear route to the lift.
+	var edge := 1.72*footprint_scale
+	var front := 7.44*footprint_scale
 	for side in [-1,1]:
-		world._box(place(Vector3(0,y+1.14,z))+Vector3(side*0.49,0,0.14),Vector3(0.965,2.28,0.09),DARK)
+		world._box(origin+Vector3(side*(edge+1.52)/2,1.50,front),Vector3(edge-1.52,3.0,0.13),WINDOW,true)
+		var entry := Door.new()
+		entry.glazed = true
+		entry.position = origin+Vector3(side*1.52,0,front)
+		entry.rotation.y = PI if side > 0 else 0.0
+		world.add_child(entry)
+	world._box(origin+Vector3(0,2.565,front),Vector3(3.04,0.87,0.13),WINDOW,true)
+	part(Vector3(0,0.018,5.9),Vector3(2.5,0.035,1.2),DARK)
+	city.add_sign("РЕСЕПШЕН",place(Vector3(4.4,1.37,-3.39)),0.008)
+	for x in [-2.7,2.7]:
+		part(Vector3(x,0.50,2.7),Vector3(0.33,1.0,0.7),METAL,true)
+		part(Vector3(x,1.025,2.7),Vector3(0.34,0.05,0.72),DARK)
+	lift_surround(0.0)
+	city.add_sign("СКОРОСТНОЙ ЛИФТ",origin+Vector3(0,3.05,1.48),0.008)
 
-func roof(height: float, bridge_side: int, profile: int) -> void:
-	part(Vector3(0,height-0.13,0),Vector3(16,0.26,15),FLOOR,true)
+
+func lift_surround(y: float) -> void:
+	# Trim sits outside the lift's own landing panels and shaft.
 	for side in [-1,1]:
-		part(Vector3(0,height+0.64,side*7.35),Vector3(15.72,1.28,0.07),WINDOW,true)
+		world._box(origin+Vector3(side*1.65,y+1.36,1.29),Vector3(0.66,2.72,0.28),STONE,true)
+	world._box(origin+Vector3(0,y+2.82,1.29),Vector3(3.96,0.19,0.28),STONE)
+
+
+func office_shell(y: float, storey: float, w: float, d: float, yaw: float) -> void:
+	shaft_section(y-0.10,0.20,w,d,1.0,yaw,FLOOR)
+	# A level trim deck closes the larger rotated shaft opening around the fixed lift.
+	shaft_section(y-0.082,0.20,3.0,3.0,1.30/footprint_scale,0.0,FLOOR)
+	var axes := Basis(Vector3.UP,yaw)
+	var wall_h := storey-0.26
+	for side in [-1,1]:
+		part(axes*Vector3(0,y+wall_h/2,side*(d/2-0.07)),Vector3(w,wall_h,0.14),WINDOW,true,yaw)
+		part(axes*Vector3(side*(w/2-0.07),y+wall_h/2,0),Vector3(0.14,wall_h,d-0.28),WINDOW,true,yaw)
+		part(axes*Vector3(0,y+0.30,side*(d/2-0.16)),Vector3(w-0.28,0.60,0.16),DARK,true,yaw)
+		part(axes*Vector3(side*(w/2-0.16),y+0.30,0),Vector3(0.16,0.60,d-0.60),DARK,true,yaw)
+
+
+func office_interior(y: float, levels: int) -> void:
+	lift_surround(y)
+	city.add_sign("%02d ЭТАЖ · ОФИСЫ" % levels,origin+Vector3(0,y+3.05,1.48),0.008)
+	# Meeting room with glass partitions, a central table, seats and display.
+	for z in [-2.9,-0.9]:
+		part(Vector3(2.3,y+1.35,z),Vector3(0.065,2.70,1.45),WINDOW,true)
+		part(Vector3(2.3,y+1.35,z-0.72),Vector3(0.10,2.70,0.065),METAL)
+	part(Vector3(3.7,y+1.35,-3.65),Vector3(2.8,2.70,0.08),WINDOW,true)
+	part(Vector3(3.7,y+1.35,-0.14),Vector3(2.8,2.70,0.08),WINDOW,true)
+	part(Vector3(3.75,y+0.72,-1.9),Vector3(1.7,0.12,1.04),STONE,true)
+	for x in [3.15,4.35]:
+		part(Vector3(x,y+0.32,-1.9),Vector3(0.12,0.64,0.75),METAL,true)
+	for z in [-2.65,-1.15]:
+		for x in [3.25,4.25]:
+			part(Vector3(x,y+0.46,z),Vector3(0.36,0.12,0.36),DARK,true)
+			part(Vector3(x,y+0.79,z+signf(z+1.9)*0.16),Vector3(0.36,0.60,0.08),DARK)
+	part(Vector3(3.7,y+1.62,-3.56),Vector3(1.25,0.86,0.06),DARK)
+	# Open-plan workstations and a lounge leave the central access corridor clear.
+	for x in [-3.65,3.65]:
+		for z in [2.4,3.9]:
+			part(Vector3(x,y+0.75,z),Vector3(1.18,0.12,0.65),STONE,true)
+			for side in [-1,1]:
+				part(Vector3(x+side*0.48,y+0.345,z),Vector3(0.08,0.69,0.55),METAL,true)
+			part(Vector3(x,y+1.04,z-0.16),Vector3(0.48,0.42,0.07),DARK)
+			part(Vector3(x,y+0.42,z+0.67),Vector3(0.38,0.10,0.38),DARK,true)
+		part(Vector3(x,y+3.15,2.9),Vector3(1.6,0.055,0.15),"#fff0c4")
+	light(Vector3(0,y+2.95,2.3),12.0,0.85)
+	light(Vector3(3.7,y+2.6,-1.9),7.0,0.55)
+	city.add_sign("ТЕХНИЧЕСКАЯ ЛЕСТНИЦА",place(Vector3(-2.7,y+2.48,-3.71)),0.007,PI)
+
+
+func roof(height: float, bridge_side: int, profile: int, top_floor: float) -> void:
+	# Preserve the skybridge deck dimensions while leaving a real stair opening.
+	for span in [Vector2(-8,-3.25),Vector2(-2.15,8)]:
+		part(Vector3((span.x+span.y)/2,height-0.13,0),Vector3(span.y-span.x,0.26,15),MEMBRANE,true)
+	for span in [Vector2(-7.5,-3.8),Vector2(-0.3,7.5)]:
+		part(Vector3(-2.7,height-0.13,(span.x+span.y)/2),Vector3(1.10,0.26,span.y-span.x),MEMBRANE,true)
+	stair_headhouse(top_floor,height)
+	for side in [-1,1]:
+		part(Vector3(0,height+0.32,side*7.35),Vector3(15.72,0.64,0.14),STONE,true)
+		part(Vector3(0,height+0.96,side*7.35),Vector3(15.72,0.64,0.07),WINDOW,true)
 		part(Vector3(0,height+1.30,side*7.35),Vector3(15.87,0.055,0.08),METAL)
 		for x in [-7.85,-5.24,-2.62,0,2.62,5.24,7.85]:
 			part(Vector3(x,height+0.66,side*7.35),Vector3(0.055,1.32,0.082),METAL)
@@ -131,41 +244,81 @@ func roof(height: float, bridge_side: int, profile: int) -> void:
 				side_rail(side,section*4.37,5.99,height)
 		else:
 			side_rail(side,0,14.73,height)
-		for z in [3.95,6.0]:
-			part(Vector3(side*4.55,height+0.018,z),Vector3(0.7,0.036,1.94),"#a18462")
-	lift_portal(2.72,height)
-	city.terminal(place(Vector3(0,height+1.14,2.72))+Vector3.BACK*0.32,"Экспресс-лифт · в лобби",
-		place(Vector3(0,0.015,-4.55)),"#216563")
+		# Equipment is set back from the edge and the bridge approach.
+		for z in [-5.0,5.0]:
+			var x: float = side*5.2
+			part(Vector3(x,height+0.16,z),Vector3(2.4,0.32,1.65),STONE,true)
+			part(Vector3(x,height+0.98,z),Vector3(2.18,1.32,1.43),METAL,true)
+			part(Vector3(x,height+1.70,z),Vector3(2.28,0.12,1.53),DARK)
+			for grille in 6:
+				part(Vector3(x,height+0.52+grille*0.17,z+0.73),Vector3(1.88,0.075,0.055),DARK)
+		for n in 5:
+			part(Vector3(side*6.8+n*0.06,height+0.012,6.65),Vector3(0.032,0.024,0.28),METAL)
+	# A continuous paved access route connects the stair door and skybridge.
+	for x in range(-7,8):
+		part(Vector3(x,height+0.035,0.0),Vector3(0.94,0.07,0.96),STONE)
+	# Lift overrun and mechanical plant on the rear part of the roof.
+	part(Vector3(0.7,height+1.30,-4.4),Vector3(2.9,2.60,2.75),STONE,true)
+	part(Vector3(0.7,height+2.67,-4.4),Vector3(3.04,0.14,2.89),MEMBRANE)
+	for n in 8:
+		part(Vector3(0.7,height+0.55+n*0.19,-3.0),Vector3(2.45,0.075,0.07),DARK)
 	if profile == 2:
-		gallery(height)
+		part(Vector3(3.2,height+1.15,-3.7),Vector3(0.85,2.30,0.85),METAL,true)
+		world._pole(place(Vector3(3.2,height+3.65,-3.7)),2.70,0.09,METAL)
 	else:
-		part(Vector3(0,height+1.36,-4.6),Vector3(4.6,2.72,3.1),DARK,true)
-		for x in [-1.4,0,1.4]:
-			part(Vector3(x,height+2.79,-4.6),Vector3(0.82,0.14,1.48),METAL)
-		for side in [-1,1]:
-			world._bench(place(Vector3(side*5.3,height,-3.3)),side*PI/2)
+		part(Vector3(3.4,height+0.65,-3.6),Vector3(1.65,1.30,0.9),DARK,true)
+		part(Vector3(3.4,height+1.35,-3.6),Vector3(1.75,0.10,1.0),METAL)
+	# Membrane seams, outside the stair opening and the walking strip.
+	for x in range(-7,8,2):
+		for z in [-6.65,3.0]:
+			part(Vector3(x,height+0.005,z),Vector3(0.025,0.012,1.25),DARK)
+
+
+func stair_headhouse(y: float, height: float) -> void:
+	var rise := height-y
+	var steps := ceili(rise/0.17)
+	var run := 3.5
+	for i in steps:
+		var step_top := y+rise*(i+1)/steps
+		var z := -3.8+run*(i+0.5)/steps
+		part(Vector3(-2.7,step_top-0.09,z),Vector3(1.10,0.18,run/steps),STONE)
+		part(Vector3(-2.7,step_top+0.006,z-run/steps*0.37),Vector3(1.08,0.012,0.035),DARK)
+	# Continuous collision ramp aligns with the treads and both floor levels.
+	var run_world := run*footprint_scale
+	var axes := Basis(Vector3.RIGHT,-atan2(rise,run_world))
+	var length := sqrt(rise*rise+run_world*run_world)
+	var center := place(Vector3(-2.7,y+rise/2,-2.05))-axes.y*0.10
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.10*footprint_scale,0.20,length)
+	collision.shape = shape
+	collision.transform = Transform3D(axes,center)
+	world._obstacles.add_child(collision)
+	for x in [-3.30,-2.10]:
+		part(Vector3(x,y+rise/2,-2.05),Vector3(0.10,rise,3.50),STONE,true)
+		part(Vector3(x,height+1.40,-1.30),Vector3(0.10,2.80,5.30),STONE,true)
+		world._rod(place(Vector3(x-signf(x+2.7)*0.10,y+0.95,-3.8)),place(Vector3(x-signf(x+2.7)*0.10,height+0.95,-0.3)),0.035,METAL)
+	part(Vector3(-2.7,y+rise/2,-0.25),Vector3(1.10,rise,0.10),STONE,true)
+	part(Vector3(-2.7,height+1.40,-3.95),Vector3(1.30,2.80,0.10),STONE,true)
+	var door_half := 0.75/footprint_scale
+	for side in [-1,1]:
+		part(Vector3(-2.7+side*(0.65+door_half)/2,height+1.40,1.35),Vector3(0.65-door_half,2.80,0.10),STONE,true)
+	part(Vector3(-2.7,height+2.465,1.35),Vector3(door_half*2,0.67,0.10),STONE,true)
+	part(Vector3(-2.7,height+2.88,-1.30),Vector3(1.44,0.16,5.44),MEMBRANE,true)
+	var exit := Door.new()
+	exit.roof = true
+	exit.position = place(Vector3(-2.7,height,1.35))+Vector3.LEFT*0.75
+	world.add_child(exit)
+	city.add_sign("ВЫХОД НА КРОВЛЮ",place(Vector3(-2.7,height+2.48,1.29)),0.007,PI)
+	light(Vector3(-2.7,height+2.45,0.35),5.0,0.65)
 
 func side_rail(side: int, z: float, length: float, height: float) -> void:
 	var x := side * 7.87
-	part(Vector3(x,height+0.64,z),Vector3(0.07,1.28,length),WINDOW,true)
+	part(Vector3(x,height+0.32,z),Vector3(0.14,0.64,length),STONE,true)
+	part(Vector3(x,height+0.96,z),Vector3(0.07,0.64,length),WINDOW,true)
 	part(Vector3(x,height+1.30,z),Vector3(0.08,0.055,length),METAL)
 	for i in 4:
 		part(Vector3(x,height+0.66,z+(i/3.0-0.5)*length),Vector3(0.082,1.32,0.055),METAL)
-
-func gallery(height: float) -> void:
-	part(Vector3(0,height+3.44,-3.38),Vector3(14.55,0.18,7.10),DARK,true)
-	part(Vector3(0,height+1.67,-6.83),Vector3(14.42,3.34,0.09),WINDOW,true)
-	for side in [-1,1]:
-		part(Vector3(side*7.19,height+1.67,-3.38),Vector3(0.09,3.34,6.94),WINDOW,true)
-		part(Vector3(side*4.68,height+1.67,0.05),Vector3(4.95,3.34,0.09),WINDOW,true)
-		for z in [-6.83,-5.05,-3.30,-1.55,0.05]:
-			part(Vector3(side*7.16,height+1.67,z),Vector3(0.13,3.34,0.08),METAL)
-		world._bench(place(Vector3(side*4.5,height,-3.6)),0.0)
-		part(Vector3(side*4.4,height+3.33,-3.3),Vector3(0.08,0.045,5.8),"#fff0c4")
-	for x in [-7.16,-5.38,-3.59,-1.79,0,1.79,3.59,5.38,7.16]:
-		part(Vector3(x,height+1.67,-6.79),Vector3(0.08,3.34,0.13),METAL)
-	light(Vector3(0,height+2.9,-3.3),9.0,0.43)
-	city.add_sign("ПАНОРАМНАЯ ГАЛЕРЕЯ",place(Vector3(0,height+3.02,0.13)),0.011)
 
 func light(at: Vector3, radius: float, energy: float) -> void:
 	var fixture := OmniLight3D.new()
