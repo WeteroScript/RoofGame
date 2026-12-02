@@ -1,5 +1,7 @@
 extends StaticBody3D
 
+const GameAudio = preload("res://game_audio.gd")
+
 # Origin is the centre of the clear opening at roof level.
 var opened := false
 var _angle := 0.0
@@ -76,6 +78,7 @@ func prompt(player: Node3D) -> String:
 func interact(player: Node3D) -> void:
 	if not opened:
 		opened = true
+		GameAudio.play_at(self, "door_open", -8.0, 0.85)
 		return
 	if _angle < 1.64:
 		return
@@ -101,3 +104,4 @@ class Lid extends AnimatableBody3D:
 	func interact(player: Node3D) -> void:
 		if not prompt(player).is_empty():
 			get_parent().opened = not get_parent().opened
+			GameAudio.play_at(get_parent(), "door_open" if get_parent().opened else "door_close", -8.0, 0.85)
