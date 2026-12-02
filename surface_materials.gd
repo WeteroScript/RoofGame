@@ -128,8 +128,8 @@ static func _texture(kind: String) -> Texture2D:
 					if f>0.80:
 						value += 0.08
 				"grass","foliage":
-					var blades := sin(TAU*(u*39.0+v*13.0+n*0.8))
-					value = 0.80+(n-0.5)*0.35+(f-0.5)*0.20+0.07*blades
+					var blades := sin(TAU*(u*39.0+v*13.0+n*0.8)) if kind == "grass" else 0.0
+					value = 0.83+(n-0.5)*0.24+(f-0.5)*0.24+0.025*blades
 					warmth = (n-0.5)*0.05
 				"paving","tile":
 					var columns := 4.0
@@ -174,8 +174,8 @@ static func _texture(kind: String) -> Texture2D:
 					elif seam<0.026:
 						value *= 1.06
 				"wood","bark":
-					var grain := sin(TAU*(u*23.0+sin(TAU*v)*0.42+(n-0.5)*1.6))
-					value = 0.86+0.095*grain+(n-0.5)*0.17+(f-0.5)*0.07
+					var grain := sin(TAU*(u*23.0+sin(TAU*v)*0.12+(n-0.5)*0.65))
+					value = 0.90+0.045*grain+(n-0.5)*0.12+(f-0.5)*0.07
 					if kind=="bark":
 						value -= 0.13*pow(absf(grain),8.0)
 					warmth = 0.035*grain
