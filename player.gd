@@ -18,6 +18,7 @@ var ride_train: Node3D
 var _ride_offset := Vector3.ZERO
 var _ride_rope := false
 var _ride_load := 0.0
+var _ride_wind: AudioStreamPlayer
 var _ride_phase := 0.0
 var _train_menu: Control
 var _clock_label := Label.new()
@@ -149,7 +150,7 @@ func rotate_view(screen_delta: Vector2) -> void:
 	var turn := -screen_delta.x * sensitivity
 	rotate_y(turn)
 	# Orbit independently of the visible character while standing still.
-	if _third_person:
+	if _third_person and not is_instance_valid(_ragdoll):
 		_avatar.rotation.y = wrapf(_avatar.rotation.y-turn,-PI,PI)
 	_pitch = clampf(_pitch - screen_delta.y * sensitivity, -1.48, 1.48)
 	_camera.rotation.x = _pitch
@@ -625,6 +626,9 @@ func _process(delta: float) -> void:
 		_tool_view.position.z = -0.76 - reach*0.25
 
 func _update_gestures(delta: float) -> void:
+	if is_instance_valid(_ragdoll) or is_instance_valid(ride_train):
+		_gesture_view.hide()
+		return
 	_gesture_view.visible = not _third_person and (_climbing or (_reach_motion > 0.0 and selected_item.is_empty()))
 	if not _gesture_view.visible:
 		return
@@ -771,6 +775,7 @@ func leave_train() -> void:
 	ride_train = null
 	_ride_rope = false
 	_ride_panel.hide()
+	_stop_ride_wind()
 	_tool_view.visible = not _third_person and not selected_item.is_empty()
 	velocity = Vector3.ZERO
 	_has_clear_position = false
@@ -782,11 +787,12 @@ func _update_ride(delta: float) -> void:
 	_jump_queued = false
 	var moving: bool = not ride_train.stopped
 	# Deliberately fictional balance meter, not a physical air-force model.
-	var demand := (ride_train.speed/ride_train.TOP_SPEED)*82.0 + (sin(_ride_phase*1.7)+1.0)*12.0
+	var demand: float = (ride_train.speed/ride_train.TOP_SPEED)*(82.0 + (sin(_ride_phase*1.7)+1.0)*12.0 + maxf(0.0,sin(_ride_phase*0.43))*8.0)
 	if _ride_rope:
 		demand -= 9.0
 	_ride_load = move_toward(_ride_load,clampf(demand,0.0,100.0) if moving else 0.0,delta*34.0)
 	_ride_panel.visible = moving and not _inventory_open
+	_update_ride_wind(moving,float(ride_train.speed))
 	_speed_label.text = "%d км/ч" % roundi(ride_train.speed*3.6)
 	_load_label.text = "Игровое сопротивление: %d %%  %s" % [roundi(_ride_load),"· верёвка" if _ride_rope else ""]
 	_load_bar.value = _ride_load
@@ -818,6 +824,7 @@ func _update_ride(delta: float) -> void:
 		ride_train = null
 		_ride_rope = false
 		_ride_panel.hide()
+		_stop_ride_wind()
 		_apply_injury(3)
 		_start_ragdoll(origin,motion)
 
@@ -861,8 +868,8 @@ func _update_ragdoll(delta: float) -> void:
 	_avatar.hide()
 	if _ragdoll_time<2.5:
 		return
-	var from := body.global_position+Vector3.UP*0.4
-	var ray := PhysicsRayQueryParameters3D.create(from,from-Vector3.UP*2.0)
+	var ray_start := body.global_position+Vector3.UP*0.4
+	var ray := PhysicsRayQueryParameters3D.create(ray_start,ray_start-Vector3.UP*2.0)
 	ray.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty() and _ragdoll_time<12.0:
@@ -898,4 +905,21 @@ func _update_status(delta: float) -> void:
 	_injury_tint.color.a = 0.045*_injury_level
 	if _injury_level>0:
 		var labels := ["","Ушиб","Травма","Тяжёлая травма · сотрясение"]
-		_injury_label.text = "%s · %d:%02d" % [labels[_injury_level],floori(_injury_left/60.0),ceili(_injury_left)%60]
+		_injury_label.text = "%s · %d:%02d" % [labels[_injury_level],ceili(_injury_left)/60,ceili(_injury_left)%60]
+
+
+func _update_ride_wind(moving: bool, speed: float) -> void:
+	if not moving:
+		_stop_ride_wind()
+		return
+	if not is_instance_valid(_ride_wind):
+		_ride_wind = AudioStreamPlayer.new()
+		_ride_wind.stream = GameAudio.stream("wind_loop")
+		add_child(_ride_wind)
+		_ride_wind.play()
+	_ride_wind.volume_db = lerpf(-35.0,-11.0,clampf(speed/44.0,0.0,1.0))
+
+func _stop_ride_wind() -> void:
+	if is_instance_valid(_ride_wind):
+		_ride_wind.queue_free()
+		_ride_wind = null
