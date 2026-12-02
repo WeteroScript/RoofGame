@@ -3,18 +3,19 @@ extends Node3D
 const Door = preload("res://door.gd")
 const Lift = preload("res://lift.gd")
 const Hatch = preload("res://roof_hatch.gd")
+const Materials = preload("res://surface_materials.gd")
 const STOREY := 3.0
 const RISE := 1.5
 const RUN := 3.9
 const FRONT := 5.3
 const BACK := FRONT - RUN
 const PALETTE := {
-	"panel": "#b6ada1", "cream": "#c6b99d", "joint": "#8c847b",
-	"stone": "#9f9c8e", "tar": "#4b5051", "metal": "#586761",
-	"plaster": "#d5c9ad", "green": "#6e9281", "frame": "#ded1b2",
+	"panel": "#c4bcb0", "cream": "#d2c3ab", "joint": "#89837b",
+	"stone": "#b4b1a7", "tar": "#545b60", "metal": "#586761",
+	"plaster": "#e0d6c1", "green": "#729388", "frame": "#ded1b2",
 	"glass": "#455e69", "sky": "#74929a", "lit": "#d8b887",
 	"steel": "#596469", "stripe": "#9b6951", "tile": "#b69b77",
-	"wood": "#875a3a", "door_frame": "#384842", "landing": "#fff2df", "tread": "#8798a0", "edge": "#ffe0a2", "enamel": "#3e7864"
+	"wood": "#875a3a", "door_frame": "#384842", "landing": "#d8bfa3", "tread": "#a5adb0", "edge": "#ffe0a2", "enamel": "#3e7864"
 }
 @export var floors := 9
 var batches := {}
@@ -57,28 +58,24 @@ func _collider(pose: Transform3D, size: Vector3) -> void:
 
 func _flush() -> void:
 	for key in batches:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(PALETTE[key])
-		material.roughness = 0.32 if key in ["glass", "sky"] else 0.91
+		var families := {
+			"panel":"panel","cream":"panel","stone":"concrete","plaster":"plaster",
+			"joint":"plain","tar":"membrane","metal":"metal","steel":"metal",
+			"green":"painted","frame":"painted","door_frame":"painted","stripe":"painted",
+			"glass":"glass","sky":"glass","lit":"light","tile":"tile","wood":"wood",
+			"landing":"tile","tread":"terrazzo","edge":"plain","enamel":"painted"
+		}
+		var family: String = families[key]
+		var material := Materials.surface(family,Color(PALETTE[key]),family!="glass")
 		var mesh: PrimitiveMesh
 		if key == "landing":
-			# Use the mesh's UVs so the tile joints need no world-space projection.
-			material.albedo_texture = preload("res://textures/landing-tile.jpg")
-			material.uv1_scale = Vector3(4, 1, 1)
 			var floor_surface := PlaneMesh.new()
 			floor_surface.size = Vector2.ONE
 			mesh = floor_surface
 		else:
-			if key in ["stone","panel","cream","plaster","stripe","tar","tread","enamel"]:
-				material.albedo_texture = preload("res://textures/bitumen.jpg") if key == "tar" else preload("res://textures/concrete.jpg")
-				# BoxMesh packs its six faces into a 3 × 2 UV grid.
-				material.uv1_scale = Vector3(24, 16, 1) if key == "tar" else Vector3(6, 4, 1)
 			var box := BoxMesh.new()
 			box.size = Vector3.ONE
 			mesh = box
-		if key == "edge":
-			material.emission_enabled = true
-			material.emission = Color("#594324")
 		mesh.material = material
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
