@@ -34,7 +34,7 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 12)
 	center.add_child(column)
 	var heading := Label.new()
-	heading.text = "ИНВЕНТАРЬ · 10 ПРЕДМЕТОВ"
+	heading.text = "ИНВЕНТАРЬ · %d ПРЕДМЕТОВ" % LockTools.item_ids().size()
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading.add_theme_font_size_override("font_size", 26)
 	column.add_child(heading)
@@ -48,7 +48,7 @@ func _ready() -> void:
 	column.add_child(grid)
 	for item in LockTools.item_ids():
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(295, 59)
+		button.custom_minimum_size = Vector2(295, 54)
 		button.add_theme_font_size_override("font_size", 20)
 		button.pressed.connect(_select.bind(item))
 		grid.add_child(button)
@@ -77,7 +77,7 @@ func refresh() -> void:
 	if not is_instance_valid(_toggle):
 		return
 	var selected: String = player.get("selected_item")
-	_toggle.text = "ИНВЕНТАРЬ  •  10/10\n" + ("Выбрать предмет" if selected.is_empty() else LockTools.label_for(selected))
+	_toggle.text = ("ИНВЕНТАРЬ  •  %d/%d\n" % [LockTools.item_ids().size(),LockTools.item_ids().size()]) + ("Выбрать предмет" if selected.is_empty() else LockTools.label_for(selected))
 	_selection.text = "Выберите инструмент" if selected.is_empty() else "В руках: " + LockTools.label_for(selected)
 	var ids := LockTools.item_ids()
 	for i in ids.size():
