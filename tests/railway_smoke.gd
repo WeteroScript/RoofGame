@@ -98,7 +98,7 @@ func _run() -> void:
 	player._ride_load = 60.0
 	# Test-only fixture: place the avatar within the fictional arcade prop range.
 	var grip: Node3D = train.game_grips[0]
-	player.global_position = grip.global_position+Vector3(0,0.12,-0.65)
+	player.global_position = grip.global_position+Vector3(0,-0.48,-0.65)
 	player._update_camera()
 	player._camera.look_at(grip.global_position,Vector3.UP)
 	player.press_hold()
