@@ -7,6 +7,9 @@ const HOUSES := {
 }
 const Player = preload("res://player.gd")
 const Materials = preload("res://surface_materials.gd")
+const GameClock = preload("res://game_clock.gd")
+const Railway = preload("res://railway.gd")
+var game_clock := GameClock.new()
 
 enum Surface { PAVEMENT, LAWN, CURB, PATH, PLAYGROUND, ROAD, BUILDING }
 
@@ -34,6 +37,7 @@ func _ready() -> void:
 	_add_house(16, Vector3(36, 0, 0), -PI / 2)
 	_flush_surfaces()
 	_flush_geometry()
+	Railway.new().build(self,game_clock)
 	var player := Player.new()
 	player.name = "Player"
 	player.position = Vector3(0, 0.12, 33)
@@ -86,6 +90,11 @@ func _daylight() -> void:
 	sunlight.shadow_bias = 0.15
 	sunlight.shadow_normal_bias = 1.0
 	add_child(sunlight)
+	game_clock.sun = sunlight
+	game_clock.environment = env
+	game_clock.sky = sky_mat
+	add_child(game_clock)
+	game_clock.update_lighting()
 
 
 # Batching by primitive and paint keeps the scenery inexpensive even from the roofs.
@@ -275,8 +284,9 @@ func _terrain() -> void:
 	# Outer boundaries leave the whole expanded map connected.
 	for z in [-153, 292]:
 		_fence(Vector3(-164,0,z),Vector3(316,0,z))
-	for x in [-164,316]:
-		_fence(Vector3(x,0,-153),Vector3(x,0,292))
+	_fence(Vector3(316,0,-153),Vector3(316,0,292))
+	_fence(Vector3(-164,0,-153),Vector3(-164,0,103))
+	_fence(Vector3(-164,0,213),Vector3(-164,0,292))
 
 
 func _lawn(center: Vector2, size: Vector2) -> void:
@@ -350,6 +360,14 @@ func _street_furniture() -> void:
 		_rod(base + Vector3.UP * 5.15, base + Vector3(0.75, 5.4, 0), 0.06, "#697375")
 		_box(base + Vector3(0.86, 5.42, 0), Vector3(0.86, 0.16, 0.42), "#4a5355")
 		_box(base + Vector3(0.86, 5.32, 0), Vector3(0.63, 0.07, 0.32), "#e5dcc1")
+		var lamp := OmniLight3D.new()
+		lamp.position = base+Vector3(0.86,5.15,0)
+		lamp.omni_range = 9.0
+		lamp.light_color = Color("#ffcf90")
+		lamp.light_energy = 1.0
+		lamp.visible = false
+		add_child(lamp)
+		game_clock.lamps.append(lamp)
 	for i in 6:
 		_car(Vector3(-34 + i * 12, 0, 34.6), ["#768a88", "#a87654", "#9c9b82", "#738298", "#aa9474", "#7c8a73"][i])
 
