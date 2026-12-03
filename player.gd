@@ -15,6 +15,9 @@ const Materials = preload("res://surface_materials.gd")
 const PlayerAvatar = preload("res://player_avatar.gd")
 const ImpactRagdoll = preload("res://impact_ragdoll.gd")
 var ride_train: Node3D
+var _airborne_train: Node3D
+var _train_jump_carry := Vector3.ZERO
+var _train_speed_at_leave := 0.0
 var crawling := false
 const CRAWL_HEIGHT := 0.68
 const CRAWL_SPEED := 0.72
@@ -339,13 +342,14 @@ func _physics_process(delta: float) -> void:
 	var running: bool = not crawling and (_touch_controls.running if _touch_controls != null else Input.is_action_pressed("roof_run"))
 	var speed := (CRAWL_SPEED if crawling else (RUN_SPEED if running else WALK_SPEED))*float([1.0,0.84,0.66,0.48][_injury_level])
 	var target := transform.basis * Vector3(stick.x, 0.0, stick.y) * speed
-	var planar := Vector2(velocity.x, velocity.z)
+	var carry := _train_jump_carry if is_instance_valid(_airborne_train) else Vector3.ZERO
+	var planar := Vector2(velocity.x-carry.x,velocity.z-carry.z)
 	var acceleration := 11.0 if is_on_floor() else 2.0
 	# Preserve take-off momentum when the player releases the keys mid-jump.
 	if is_on_floor() or not stick.is_zero_approx():
 		planar = planar.move_toward(Vector2(target.x, target.z), acceleration * delta)
-	velocity.x = planar.x
-	velocity.z = planar.y
+	velocity.x = planar.x+carry.x
+	velocity.z = planar.y+carry.z
 	if captured and _jump_queued and is_on_floor() and not crawling:
 		GameAudio.play_ui(self, "jump", -13.0, randf_range(0.94,1.08))
 		velocity.y = sqrt(2.0 * GRAVITY * JUMP_HEIGHT)
@@ -357,8 +361,18 @@ func _physics_process(delta: float) -> void:
 	var horizontal_motion := Vector3(velocity.x, 0, velocity.z) * delta
 	var fall_speed := velocity.y
 	var position_before := global_position
+	var previous_train := ride_train
+	var airborne_train := _airborne_train
+	var platform_before := get_platform_velocity()
 	move_and_slide()
 	_sync_ride_contact()
+	if is_instance_valid(airborne_train) and ride_train==airborne_train:
+		# Godot adds platform momentum on takeoff. Once grounded, it carries
+		# the character itself, so the velocity becomes platform-relative again.
+		velocity.x -= carry.x
+		velocity.z -= carry.z
+	if _detect_train_fall(previous_train,fall_speed,platform_before):
+		return
 	if not grounded and is_on_floor() and fall_speed < -1.6:
 		GameAudio.play_ui(self, "land", clampf(-17.0-fall_speed*0.8,-16.0,-5.0))
 		_avatar.play_action("Land",0.25)
@@ -875,8 +889,37 @@ func _sync_ride_contact() -> void:
 		_ride_gust_target = 0.0
 		_ride_gust_timer = 0.0
 
+func _detect_train_fall(previous_train: Node3D, vertical_speed: float, platform_before: Vector3) -> bool:
+	if is_instance_valid(ride_train):
+		_airborne_train = null
+		return false
+	if is_instance_valid(previous_train) and not previous_train.stopped:
+		_airborne_train = previous_train
+		_train_jump_carry = platform_before
+		_train_speed_at_leave = float(previous_train.speed)
+	if not is_instance_valid(_airborne_train):
+		return false
+	# Loss of floor contact alone is also how normal roof jumps begin. Wait
+	# while the avatar is still over the playable deck, unless it hit elsewhere.
+	if not is_on_floor() and _airborne_train.can_land_back_on_deck(global_position):
+		return false
+	var movement := get_real_velocity()
+	var horizontal := Vector2(movement.x,movement.z).limit_length(24.0)
+	var launch := Vector3(horizontal.x,clampf(vertical_speed,-20.0,5.0),horizontal.y)
+	var injury := 3 if _train_speed_at_leave>=40.0 else (2 if _train_speed_at_leave>=15.0 else 1)
+	_apply_injury(injury)
+	_start_ragdoll(global_position,launch)
+	# Give the physical torso an initial roll rather than leaving a rigid
+	# upright pose until the first collision.
+	if is_instance_valid(_ragdoll):
+		_ragdoll.torso.angular_velocity = Vector3(1.65,0.25,-0.80)
+	return true
+
 func _clear_ride() -> void:
 	ride_train = null
+	_airborne_train = null
+	_train_jump_carry = Vector3.ZERO
+	_train_speed_at_leave = 0.0
 	_roof_exit_train = null
 	_roof_exit_queued = false
 	_roof_exit_button.hide()

@@ -390,6 +390,21 @@ func is_on_roof(world_position: Vector3) -> bool:
 			return true
 	return false
 
+func can_land_back_on_deck(world_position: Vector3) -> bool:
+	var local := to_local(world_position)
+	# A capsule hanging slightly beyond the surface can still regain contact
+	# during an ordinary jump. The margin is for the game's controller only.
+	var edge_margin := 0.18
+	if absf(local.z)<=1.51+edge_margin and local.y>=_roof_height(clampf(local.z,-1.51,1.51))-edge_margin:
+		for car in 4:
+			if absf(local.x-(car-1.5)*24.0)<=CAR_HALF_LENGTH+edge_margin:
+				return true
+	if absf(local.z)<=1.14+edge_margin and local.y>=CONNECTOR_TOP-edge_margin:
+		for x: float in CONNECTOR_X:
+			if absf(local.x-x)<=1.19+edge_margin:
+				return true
+	return false
+
 func _nearby_roof_grip(direction: Vector3, near: Vector3) -> Variant:
 	var local := to_local(near)
 	var forward := global_transform.basis.inverse()*direction
