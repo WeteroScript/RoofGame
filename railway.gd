@@ -2,6 +2,46 @@ extends RefCounted
 const Train = preload("res://sapsan.gd")
 const Gate = preload("res://station_gate.gd")
 const Materials = preload("res://surface_materials.gd")
+# Out-of-world game geometry independent of railway equipment.
+const APPROACH_X_OFFSET := -7.75
+const APPROACH_Z := 154.85
+const APPROACH_START_Y := 0.02
+const APPROACH_TOP_Y := 3.66
+
+func _add_boarding_ramp(world: Node3D, stop_x: float) -> void:
+	var start := Vector3(stop_x+APPROACH_X_OFFSET,APPROACH_START_Y,APPROACH_Z)
+	var finish := Vector3(stop_x,APPROACH_TOP_Y,APPROACH_Z)
+	var delta := finish-start
+	var basis := Basis(Vector3.BACK,atan2(delta.y,delta.x))
+	var center := (start+finish)*0.5-basis.y*0.08
+	var size := Vector3(delta.length(),0.16,1.30)
+	var ramp := StaticBody3D.new()
+	ramp.name = "ArcadeConnectorApproach" if stop_x==Train.STATION_X else "ArcadeConnectorTerminus"
+	ramp.add_to_group("arcade_connector_approach")
+	ramp.transform = Transform3D(basis,center)
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = Materials.surface("plain",Color("#899cac"),false)
+	var visual := MeshInstance3D.new()
+	visual.mesh = mesh
+	ramp.add_child(visual)
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	ramp.add_child(collider)
+	world.add_child(ramp)
+	world._box(Vector3(stop_x,APPROACH_TOP_Y-0.09,155.90),Vector3(1.40,0.18,1.00),"#627d90",true)
+	world._box(Vector3(stop_x,APPROACH_TOP_Y+0.017,156.24),Vector3(1.18,0.03,0.11),"#e6b058")
+	var sign := Label3D.new()
+	sign.text = "ИГРОВОЙ ПЕРЕХОД"
+	sign.position = Vector3(stop_x-2.7,APPROACH_TOP_Y-0.08,154.04)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.modulate = Color("#dcecff")
+	sign.outline_size = 8
+	sign.font_size = 44
+	sign.pixel_size = 0.006
+	world.add_child(sign)
 
 func build(world: Node3D, clock: Node) -> void:
 	# Entrance gates on the existing concourse, clear of the terminal walls.
@@ -71,6 +111,8 @@ func build(world: Node3D, clock: Node) -> void:
 				batch.visibility_range_end = 750.0
 	# A simple terminus with a safe game exit platform.
 	world._box(Vector3(Train.END_X,0.12,151),Vector3(110,0.28,5),"#c4c0af",true)
+	_add_boarding_ramp(world,Train.STATION_X)
+	_add_boarding_ramp(world,Train.END_X)
 	world._flush_geometry()
 	var train := Train.new()
 	train.name = "Sapsan"

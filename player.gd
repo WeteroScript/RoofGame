@@ -15,11 +15,10 @@ const Materials = preload("res://surface_materials.gd")
 const PlayerAvatar = preload("res://player_avatar.gd")
 const ImpactRagdoll = preload("res://impact_ragdoll.gd")
 var ride_train: Node3D
-var _surface_climb: Node3D
-var _climb_normal := Vector3.ZERO
 var crawling := false
 const CRAWL_HEIGHT := 0.68
 const CRAWL_SPEED := 0.72
+const ROOF_WIND_START := 200.0 / 3.6
 var _ride_rope := false
 var _ride_load := 0.0
 var _ride_wind: AudioStreamPlayer
@@ -30,6 +29,9 @@ var _ride_gust_timer := 0.0
 var _injury_phase := 0.0
 var _holding := false
 var _grip_target: Node3D
+var _connector_braced := false
+var _brace_local_position := Vector3.ZERO
+var _crawled_before_brace := false
 var _hold_queued := false
 var _sheltered := false
 var _fatigue := 0.0
@@ -70,6 +72,8 @@ var _tool_view := Node3D.new()
 var _gesture_view := Node3D.new()
 var _gesture_arms: Array[Node3D] = []
 var _climb_visual_phase := 0.0
+var _crawl_visual_phase := 0.0
+var _crawl_visual_amount := 0.0
 var _equip_progress := 1.0
 var _items := {}
 var _inventory_open := false
@@ -177,7 +181,7 @@ func toggle_camera() -> void:
 	_third_person = not _third_person
 	_avatar.rotation.y = 0.0
 	_avatar.visible = _third_person
-	_tool_view.visible = not _third_person and not selected_item.is_empty() and not crawling and not is_instance_valid(_surface_climb)
+	_tool_view.visible = not _third_person and not selected_item.is_empty() and not crawling
 	_camera_button.text = "КАМЕРА · 3 ЛИЦО" if _third_person else "КАМЕРА · 1 ЛИЦО"
 	GameAudio.play_ui(self, "click")
 
@@ -293,15 +297,27 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(_ragdoll):
 		_update_ragdoll(delta)
 		return
-	if is_instance_valid(_surface_climb):
-		_update_surface_climb(delta)
-		return
 	if _climbing:
 		_avatar.rotation.y = atan2(-_climb_facing.x,-_climb_facing.z)-rotation.y
 		_avatar.update_motion(delta,0.0,false,false,true)
 		_update_camera()
 		return
 	var captured := _looking and _lock_game == null and not _inventory_open
+	if _connector_braced:
+		if is_instance_valid(ride_train) and is_instance_valid(_grip_target):
+			# The arcade brace is a fixed pose in the moving connector, independent
+			# of floor-snap at high platform speeds.
+			global_position = ride_train.to_global(_brace_local_position)
+			velocity = Vector3.ZERO
+			_jump_queued = false
+			_avatar.update_motion(delta,0.0,false,true,false,0.0,true)
+			_update_ride(delta)
+			_update_camera()
+			_aim_sight()
+			_update_grip_input(captured)
+			_update_interaction(captured)
+			return
+		_clear_ride()
 	var stick := Vector2.ZERO
 	if captured:
 		stick = _touch_controls.movement if _touch_controls != null else Input.get_vector("roof_left", "roof_right", "roof_forward", "roof_back")
@@ -468,14 +484,17 @@ func _update_interaction(captured: bool) -> void:
 			_avatar.play_action("Reach",0.48)
 			_reach_motion = 0.48
 			hit.call("interact", self)
+	var hold_available := false
 	if captured and is_instance_valid(ride_train):
+		hold_available = _holding or ride_train.has_game_grip(_camera.global_position,-_camera.global_transform.basis.z,_grip_origin())
 		if _holding:
-			_hint.text = "Держитесь · повторное нажатие: отпустить"
-		elif is_instance_valid(ride_train.find_game_grip(_camera.global_position,-_camera.global_transform.basis.z,global_position+Vector3.UP*_eye_height()*0.55)):
-			_hint.text = "Игровая рукоятка · ДЕРЖАТЬСЯ"
+			_hint.text = "Упор · нажмите ещё раз, чтобы отпустить" if _connector_braced else "Удержание · нажмите ещё раз, чтобы отпустить"
+		elif hold_available and not usable:
+			_hint.text = "Принять упор · ДЕРЖАТЬСЯ" if ride_train.is_in_connector(global_position) else "ДЕРЖАТЬСЯ"
 	_use_queued = false
 	if _touch_controls != null:
 		_touch_controls.set_action_available(usable)
+		_touch_controls.set_hold_available(hold_available)
 	else:
 		_reticle.visible = captured
 		_reticle.color = Color("#a5e5c7") if usable else Color("#fffdf0b8")
@@ -576,7 +595,7 @@ func acquire_item(item_id: String) -> void:
 
 
 func toggle_inventory() -> void:
-	if _lock_game != null or _climbing or is_instance_valid(_surface_climb) or is_instance_valid(_ragdoll) or not is_instance_valid(_inventory_hud):
+	if _lock_game != null or _climbing or is_instance_valid(_ragdoll) or not is_instance_valid(_inventory_hud):
 		return
 	_inventory_open = not _inventory_open
 	GameAudio.play_ui(self, "click")
@@ -654,7 +673,7 @@ func _process(delta: float) -> void:
 	_reach_motion = maxf(0.0,_reach_motion-delta)
 	_jump_visual = move_toward(_jump_visual,0.0,delta)
 	_update_gestures(delta)
-	if _climbing or (is_instance_valid(_surface_climb) and velocity.length()>0.2):
+	if _climbing:
 		_climb_sound_timer -= delta
 		if _climb_sound_timer <= 0.0:
 			_climb_sound_timer = 0.36
@@ -668,25 +687,47 @@ func _process(delta: float) -> void:
 		var reach := sin(PI*_reach_motion/0.48)
 		_tool_view.position.y = -0.45 - (1.0 - _equip_progress) * 0.46 + reach*0.12 - absf(_jump_visual)*0.20
 		_tool_view.position.z = -0.76 - reach*0.25
-		if crawling or is_instance_valid(_surface_climb):
+		if crawling or _holding:
 			_tool_view.hide()
 
 func _update_gestures(delta: float) -> void:
 	if is_instance_valid(_ragdoll):
 		_gesture_view.hide()
 		return
-	var on_climb := _climbing or is_instance_valid(_surface_climb)
-	_gesture_view.visible = not _third_person and (on_climb or crawling or (_reach_motion > 0.0 and selected_item.is_empty()))
+	var on_climb := _climbing
+	var gripping := _holding and is_instance_valid(_grip_target)
+	_gesture_view.visible = not _third_person and (on_climb or gripping or crawling or (_reach_motion > 0.0 and selected_item.is_empty()))
 	if not _gesture_view.visible:
 		return
-	if on_climb or crawling:
+	if on_climb:
 		_climb_visual_phase += delta*TAU/0.72
 		for i in 2:
 			var side := -1.0 if i == 0 else 1.0
 			var wave := sin(_climb_visual_phase+i*PI)
 			_gesture_arms[i].show()
-			_gesture_arms[i].position = Vector3(side*0.28,-0.18+wave*0.10,-0.65+wave*0.15) if crawling else Vector3(side*0.28,-0.18+wave*0.23,-0.65)
+			_gesture_arms[i].position = Vector3(side*0.28,-0.18+wave*0.23,-0.65)
 			_gesture_arms[i].rotation.x = -0.75-wave*0.25
+	elif gripping:
+		# Separate first-person brace silhouette; do not loop ladder or crawl gestures.
+		var bias := clampf(_camera.to_local(_grip_target.global_position).x*0.2,-0.13,0.13)
+		for i in 2:
+			var side := -1.0 if i == 0 else 1.0
+			_gesture_arms[i].show()
+			_gesture_arms[i].position = Vector3(side*0.23+bias,-0.30,-0.71)
+			_gesture_arms[i].rotation.x = -0.22
+	elif crawling:
+		var crawl_pace := Vector2(velocity.x,velocity.z).length() if is_on_floor() else 0.0
+		_crawl_visual_amount = move_toward(_crawl_visual_amount,clampf(crawl_pace/CRAWL_SPEED,0.0,1.0),delta*7.0)
+		_crawl_visual_phase = fposmod(_crawl_visual_phase+delta*TAU*crawl_pace/0.86,TAU)
+		for i in 2:
+			var side := -1.0 if i == 0 else 1.0
+			var phase := _crawl_visual_phase+i*PI
+			# Palms stay low: each arm reaches forward, plants, then retracts.
+			var swing := sin(phase)*_crawl_visual_amount
+			var lift := maxf(0.0,cos(phase))*_crawl_visual_amount
+			_gesture_arms[i].show()
+			_gesture_arms[i].position = Vector3(side*0.24,-0.34+lift*0.07,-0.56-swing*0.20)
+			_gesture_arms[i].rotation.x = -0.12-lift*0.20
 	else:
 		_gesture_arms[0].hide()
 		_gesture_arms[1].show()
@@ -752,7 +793,7 @@ func _eye_height() -> float:
 	return 0.48 if crawling else EYE_HEIGHT
 
 func toggle_crawl() -> void:
-	if _inventory_open or _lock_game!=null or _climbing or is_instance_valid(_surface_climb) or is_instance_valid(_ragdoll):
+	if _inventory_open or _lock_game!=null or _climbing or _connector_braced or is_instance_valid(_ragdoll):
 		return
 	if not crawling and not is_on_floor():
 		return
@@ -822,161 +863,97 @@ func _clear_ride() -> void:
 		_touch_controls.set_hold_available(false)
 
 func train_prompt(train: Node3D) -> String:
-	if is_instance_valid(_surface_climb):
-		return "Отпустить"
 	if ride_train==train and selected_item=="rope":
 		return "Верёвка: снять" if _ride_rope else "Верёвка: использовать"
-	if train.stopped and not is_instance_valid(ride_train) and not crawling and is_on_floor() and _can_surface_climb(train):
-		return "Ухватиться"
-	return "Двери закрыты"
-
-func _can_surface_climb(train: Node3D) -> bool:
-	if _sight.get_collider()!=train:
-		return false
-	var normal := _sight.get_collision_normal()
-	var offset := _sight.get_collision_point()-global_position
-	return absf(normal.y)<0.2 and absf(offset.dot(normal))<0.72
+	return ""
 
 func train_interact(train: Node3D) -> void:
 	if ride_train==train and selected_item=="rope":
 		_ride_rope = not _ride_rope
 		_avatar.play_action("Reach",0.48)
 		GameAudio.play_ui(self,"equip")
-		return
-	if not train.stopped or is_instance_valid(ride_train) or crawling or not is_on_floor() or not _can_surface_climb(train):
-		return
-	# Generic fictional surface locomotion on the procedural game mesh.
-	var normal := _sight.get_collision_normal()
-	normal.y = 0.0
-	if normal.length()<0.5:
-		return
-	_surface_climb = train
-	_climb_normal = normal.normalized()
-	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
-	velocity = Vector3.ZERO
-	_has_clear_position = false
-	_tool_view.hide()
 
-func _update_surface_climb(delta: float) -> void:
-	_hint.text = "Джойстик · двигаться / прыжок · отпустить"
-	if _touch_controls!=null:
-		_touch_controls.set_action_available(false)
-	if _jump_queued or _use_queued or not _surface_climb.stopped:
-		_end_surface_climb()
-		return
-	var stick: Vector2 = _touch_controls.movement if _touch_controls!=null else Input.get_vector("roof_left","roof_right","roof_forward","roof_back")
-	var tangent := Vector3.UP.cross(_climb_normal)
-	var wall_ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.02,global_position+Vector3.UP*0.02-_climb_normal*0.74)
-	wall_ray.exclude = [get_rid()]
-	wall_ray.collision_mask = collision_mask
-	var space := get_world_3d().direct_space_state
-	var wall := space.intersect_ray(wall_ray)
-	if wall.is_empty():
-		# The procedural mesh may have a raised lower edge.
-		wall_ray.from += Vector3.UP*0.85
-		wall_ray.to += Vector3.UP*0.85
-		wall = space.intersect_ray(wall_ray)
-	if not wall.is_empty() and wall["collider"]==_surface_climb:
-		velocity = tangent*stick.x*0.8-Vector3.UP*stick.y*1.1-_climb_normal*0.10
-	else:
-		# Generic ledge transition: the joystick continues to control motion.
-		var ahead := global_position-_climb_normal*0.55
-		var ledge_ray := PhysicsRayQueryParameters3D.create(ahead+Vector3.UP*0.20,ahead-Vector3.UP*0.55)
-		ledge_ray.exclude = [get_rid()]
-		ledge_ray.collision_mask = collision_mask
-		var ledge := space.intersect_ray(ledge_ray)
-		if ledge.is_empty() or ledge["collider"]!=_surface_climb or (ledge["normal"] as Vector3).y<0.7:
-			_end_surface_climb()
-			return
-		var forward := maxf(0.0,-stick.y)
-		velocity = tangent*stick.x*0.8+(-_climb_normal*1.1+Vector3.UP*0.30)*forward
-		var floor_ray := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.15,global_position-Vector3.UP*0.55)
-		floor_ray.exclude = [get_rid()]
-		floor_ray.collision_mask = collision_mask
-		var floor_hit := space.intersect_ray(floor_ray)
-		if not floor_hit.is_empty() and floor_hit["collider"]==_surface_climb:
-			_end_surface_climb()
-			return
-	move_and_slide()
-	_avatar.rotation.y = atan2(_climb_normal.x,_climb_normal.z)-rotation.y
-	_avatar.update_motion(delta if stick.length_squared()>0.01 else 0.0,0.0,false,false,true)
-	_update_camera()
-
-func _end_surface_climb() -> void:
-	_surface_climb = null
-	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
-	_jump_queued = false
-	_use_queued = false
-	velocity = Vector3.ZERO
-	_tool_view.visible = not _third_person and not selected_item.is_empty()
+func _grip_origin() -> Vector3:
+	return global_position+Vector3.UP*_eye_height()*0.55
 
 func _release_grip() -> void:
 	_holding = false
 	_grip_target = null
 	_avatar.set_grip_target(null)
+	_tool_view.visible = not _third_person and not selected_item.is_empty() and not crawling
+	if _connector_braced:
+		_connector_braced = false
+		if not _crawled_before_brace and crawling and is_on_floor():
+			toggle_crawl()
+		_crawled_before_brace = false
 	if _touch_controls!=null:
 		_touch_controls.queue_redraw()
 
 func _update_grip_input(captured: bool) -> void:
 	var requested := _hold_queued
 	_hold_queued = false
-	if not captured or not is_instance_valid(ride_train):
+	if not requested or not captured or not is_instance_valid(ride_train):
 		return
-	var target: Node3D = ride_train.find_game_grip(_camera.global_position,-_camera.global_transform.basis.z,global_position+Vector3.UP*_eye_height()*0.55)
-	if requested:
-		if _holding:
-			_release_grip()
-		elif is_instance_valid(target):
-			_grip_target = target
-			_holding = true
-			_avatar.set_grip_target(target)
-			GameAudio.play_ui(self,"equip",-15.0)
-			if _touch_controls!=null:
-				_touch_controls.queue_redraw()
-
-func _cover_at_player() -> bool:
-	# Generic arcade cover bonus, independent of real aerodynamics.
-	var back := global_transform.basis.z
-	back.y = 0.0
-	var start := global_position+Vector3.UP*(0.32 if crawling else 0.64)
-	var ray := PhysicsRayQueryParameters3D.create(start,start+back.normalized()*1.25)
-	ray.exclude = [get_rid()]
-	ray.collision_mask = collision_mask
-	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	if _holding:
+		_release_grip()
+		return
+	var target: Node3D = ride_train.find_game_grip(_camera.global_position,-_camera.global_transform.basis.z,_grip_origin())
+	if not is_instance_valid(target):
+		return
+	_grip_target = target
+	_holding = true
+	_connector_braced = ride_train.is_connector_grip(target)
+	if _connector_braced:
+		_crawled_before_brace = crawling
+		_brace_local_position = ride_train.to_local(global_position)
+		_set_crawling(true)
+		velocity = Vector3.ZERO
+		var facing := to_local(target.global_position)
+		if Vector2(facing.x,facing.z).length() > 0.05:
+			_avatar.rotation.y = atan2(-facing.x,-facing.z)
+	_avatar.set_grip_target(target)
+	_tool_view.hide()
+	GameAudio.play_ui(self,"equip",-15.0)
+	if _touch_controls!=null:
+		_touch_controls.queue_redraw()
 
 func _arcade_load(base: float, cover: bool, prone: bool) -> float:
-	var result := base
 	if cover:
-		result *= 0.82
-	if prone:
-		result *= 0.50
-	return clampf(result,0.0,100.0)
+		return 0.0
+	return clampf(base*(0.50 if prone else 1.0),0.0,100.0)
 
 func _update_ride(delta: float) -> void:
 	_ride_phase += delta
 	var moving: bool = not ride_train.stopped
-	if _holding and (not is_instance_valid(_grip_target) or _grip_target.global_position.distance_to(global_position+Vector3.UP*_eye_height()*0.55)>1.12):
+	if _holding and (not is_instance_valid(_grip_target) or _grip_target.global_position.distance_to(_grip_origin())>1.28):
 		_release_grip()
-	if _touch_controls!=null:
-		_touch_controls.set_hold_available(not _inventory_open)
-	_sheltered = _cover_at_player()
-	# Fictional game balance, not an aerodynamic calculation.
-	_ride_gust_timer -= delta
-	if _ride_gust_timer<=0.0:
-		_ride_gust_timer = randf_range(5.0,10.0)
-		_ride_gust_target = randf_range(19.0,36.0) if randf()<0.22 else randf_range(0.0,11.0)
-	_ride_gust = move_toward(_ride_gust,_ride_gust_target,delta*8.0)
-	var demand: float = (ride_train.speed/ride_train.TOP_SPEED)*(71.0+_ride_gust+sin(_ride_phase*1.7)*3.0)
-	if not _holding:
-		demand += 14.0*(float(ride_train.speed)/float(ride_train.TOP_SPEED))
-	if _ride_rope:
-		demand -= 9.0
-	demand = _arcade_load(demand,_sheltered,crawling)
-	_ride_load = move_toward(_ride_load,demand if moving else 0.0,delta*34.0)
+	_sheltered = ride_train.is_in_connector(global_position)
+	var airflow: bool = moving and not _sheltered and ride_train.speed >= ROOF_WIND_START
+	if airflow:
+		# Arcade balance curve; no wind below the game's speed threshold.
+		_ride_gust_timer -= delta
+		if _ride_gust_timer<=0.0:
+			_ride_gust_timer = randf_range(5.0,10.0)
+			_ride_gust_target = randf_range(19.0,36.0) if randf()<0.22 else randf_range(0.0,11.0)
+		_ride_gust = move_toward(_ride_gust,_ride_gust_target,delta*8.0)
+		var progress := clampf(inverse_lerp(ROOF_WIND_START,float(ride_train.TOP_SPEED),float(ride_train.speed)),0.0,1.0)
+		var demand := lerpf(8.0,71.0+_ride_gust+sin(_ride_phase*1.7)*3.0,progress)
+		if not _holding:
+			demand += 14.0*progress
+		if _ride_rope:
+			demand = maxf(2.0,demand-9.0)
+		_ride_load = move_toward(_ride_load,_arcade_load(demand,false,crawling),delta*34.0)
+	else:
+		# Sheltered players never retain stale load or exhaustion from the roof.
+		_ride_load = 0.0
+		_fatigue = 0.0
+		_ride_gust = 0.0
+		_ride_gust_target = 0.0
+		_ride_gust_timer = 0.0
 	_ride_panel.visible = moving and not _inventory_open
-	_update_ride_wind(moving,float(ride_train.speed))
+	_update_ride_wind(airflow,float(ride_train.speed))
 	_speed_label.text = "%d км/ч" % roundi(ride_train.speed*3.6)
-	var state := "Удержание" if _holding else "Свободно"
+	var state := "Упор" if _connector_braced else ("Удержание" if _holding else "Свободно")
 	if crawling:
 		state += " · лёжа"
 	if _sheltered:
@@ -1102,7 +1079,8 @@ func _update_ride_wind(moving: bool, speed: float) -> void:
 		_ride_wind.stream = GameAudio.stream("wind_loop")
 		add_child(_ride_wind)
 		_ride_wind.play()
-	_ride_wind.volume_db = lerpf(-35.0,-11.0,clampf(speed/44.0,0.0,1.0))
+	var progress := clampf(inverse_lerp(ROOF_WIND_START,float(ride_train.TOP_SPEED),speed),0.0,1.0)
+	_ride_wind.volume_db = lerpf(-35.0,-11.0,progress)
 
 func _stop_ride_wind() -> void:
 	if is_instance_valid(_ride_wind):
