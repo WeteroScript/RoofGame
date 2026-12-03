@@ -85,12 +85,15 @@ func update_motion(delta: float, pace: float, running: bool, grounded: bool, cli
 		name += "Hold"
 	_held.visible = not climbing and not prone and not is_instance_valid(_grip_target) and not _held_item.is_empty()
 	if _anim != null:
-		var speed := clampf(pace / (3.6 if name.begins_with("Run") else 1.65), 0.65, 1.35) if name.begins_with("Walk") or name.begins_with("Run") else 1.0
 		if not _clips.has(name):
 			name = "Idle"
+		var locomotion := name.begins_with("Walk") or name.begins_with("Run")
+		var speed := clampf(pace / (3.6 if name.begins_with("Run") else 1.65), 0.65, 1.35) if locomotion else 1.0
 		if _active != name:
 			_active = name
-			_anim.play(_clips[name], 0.15)
+			# The supplied gait has its stance foot moving toward the model's front.
+			# Reverse only the imported walk/run cycles so the planted foot moves back.
+			_anim.play(_clips[name], 0.15, -1.0 if locomotion else 1.0, locomotion)
 		_anim.speed_scale = 0.0 if climbing and delta<=0.0 else speed
 		return
 	if _legs.size() != 2:

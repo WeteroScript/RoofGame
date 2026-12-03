@@ -68,6 +68,10 @@ func _input(event: InputEvent) -> void:
             player.call("toggle_camera")
             get_viewport().set_input_as_handled()
             return
+        # Consume the HUD exit button tap before it can start a camera swipe.
+        if event.pressed and player.call("press_roof_exit_at", event.position):
+            get_viewport().set_input_as_handled()
+            return
         if event.pressed:
             _touch_down(event.index, event.position)
         else:
