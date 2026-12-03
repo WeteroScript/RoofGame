@@ -19,6 +19,7 @@ var crawling := false
 const CRAWL_HEIGHT := 0.68
 const CRAWL_SPEED := 0.72
 const ROOF_WIND_START := 200.0 / 3.6
+const ROOF_EXIT_TIME := 0.65
 var _ride_rope := false
 var _ride_load := 0.0
 var _ride_wind: AudioStreamPlayer
@@ -31,6 +32,12 @@ var _holding := false
 var _grip_target: Node3D
 var _connector_braced := false
 var _brace_local_position := Vector3.ZERO
+var _roof_exit_train: Node3D
+var _roof_exit_from := Vector3.ZERO
+var _roof_exit_to := Vector3.ZERO
+var _roof_exit_elapsed := 0.0
+var _roof_exit_queued := false
+var _roof_exit_button := Button.new()
 var _crawled_before_brace := false
 var _hold_queued := false
 var _sheltered := false
@@ -108,6 +115,7 @@ func _ready() -> void:
 		_bind("roof_use", [KEY_E])
 		_bind("roof_hold", [KEY_F])
 		_bind("roof_crawl", [KEY_C])
+		_bind("roof_exit_connector", [KEY_R])
 
 	var capsule := CapsuleShape3D.new()
 	capsule.height = 1.78
@@ -289,6 +297,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		press_use()
 	elif event.is_action_pressed("roof_hold"):
 		press_hold()
+	elif event.is_action_pressed("roof_exit_connector"):
+		press_roof_exit()
 
 
 func _physics_process(delta: float) -> void:
@@ -303,6 +313,9 @@ func _physics_process(delta: float) -> void:
 		_update_camera()
 		return
 	var captured := _looking and _lock_game == null and not _inventory_open
+	if is_instance_valid(_roof_exit_train):
+		_advance_roof_exit(delta)
+		return
 	if _connector_braced:
 		if is_instance_valid(ride_train) and is_instance_valid(_grip_target):
 			# The arcade brace is a fixed pose in the moving connector, independent
@@ -314,6 +327,8 @@ func _physics_process(delta: float) -> void:
 			_update_ride(delta)
 			_update_camera()
 			_aim_sight()
+			if _handle_roof_exit_request(captured):
+				return
 			_update_grip_input(captured)
 			_update_interaction(captured)
 			return
@@ -398,6 +413,8 @@ func _physics_process(delta: float) -> void:
 		_camera.rotation.x = 0.0
 	_update_camera()
 	_aim_sight()
+	if _handle_roof_exit_request(captured):
+		return
 	_update_grip_input(captured)
 	_update_interaction(captured)
 
@@ -542,6 +559,14 @@ func _build_hud() -> void:
 	_load_fill.bg_color = Color("#6de1b0")
 	_load_bar.add_theme_stylebox_override("fill",_load_fill)
 	_ride_panel.add_child(_load_bar)
+	_roof_exit_button.text = "НА КРЫШУ" if OS.has_feature("mobile") else "НА КРЫШУ · R"
+	_roof_exit_button.custom_minimum_size = Vector2(188,52)
+	_roof_exit_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_roof_exit_button.focus_mode = Control.FOCUS_NONE
+	_roof_exit_button.add_theme_font_size_override("font_size",22)
+	_roof_exit_button.pressed.connect(press_roof_exit)
+	_ride_panel.add_child(_roof_exit_button)
+	_roof_exit_button.hide()
 	_ride_panel.hide()
 	layer.add_child(_hint)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -564,6 +589,7 @@ func _build_hud() -> void:
 	_camera_button.pressed.connect(toggle_camera)
 	if OS.has_feature("mobile"):
 		_camera_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_roof_exit_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_touch_controls = TouchControls.new()
 		_touch_controls.player = self
 		layer.add_child(_touch_controls)
@@ -595,7 +621,7 @@ func acquire_item(item_id: String) -> void:
 
 
 func toggle_inventory() -> void:
-	if _lock_game != null or _climbing or is_instance_valid(_ragdoll) or not is_instance_valid(_inventory_hud):
+	if _lock_game != null or _climbing or is_instance_valid(_roof_exit_train) or is_instance_valid(_ragdoll) or not is_instance_valid(_inventory_hud):
 		return
 	_inventory_open = not _inventory_open
 	GameAudio.play_ui(self, "click")
@@ -694,7 +720,7 @@ func _update_gestures(delta: float) -> void:
 	if is_instance_valid(_ragdoll):
 		_gesture_view.hide()
 		return
-	var on_climb := _climbing
+	var on_climb := _climbing or is_instance_valid(_roof_exit_train)
 	var gripping := _holding and is_instance_valid(_grip_target)
 	_gesture_view.visible = not _third_person and (on_climb or gripping or crawling or (_reach_motion > 0.0 and selected_item.is_empty()))
 	if not _gesture_view.visible:
@@ -793,7 +819,7 @@ func _eye_height() -> float:
 	return 0.48 if crawling else EYE_HEIGHT
 
 func toggle_crawl() -> void:
-	if _inventory_open or _lock_game!=null or _climbing or _connector_braced or is_instance_valid(_ragdoll):
+	if _inventory_open or _lock_game!=null or _climbing or _connector_braced or is_instance_valid(_roof_exit_train) or is_instance_valid(_ragdoll):
 		return
 	if not crawling and not is_on_floor():
 		return
@@ -851,6 +877,9 @@ func _sync_ride_contact() -> void:
 
 func _clear_ride() -> void:
 	ride_train = null
+	_roof_exit_train = null
+	_roof_exit_queued = false
+	_roof_exit_button.hide()
 	_ride_rope = false
 	_ride_load = 0.0
 	_release_grip()
@@ -872,6 +901,77 @@ func train_interact(train: Node3D) -> void:
 		_ride_rope = not _ride_rope
 		_avatar.play_action("Reach",0.48)
 		GameAudio.play_ui(self,"equip")
+
+func _can_exit_connector() -> bool:
+	return (is_instance_valid(ride_train) and not ride_train.stopped and ride_train.speed > 0.1
+		and (_connector_braced or is_on_floor()) and ride_train.is_in_connector(global_position)
+		and not _inventory_open and _lock_game == null and not _climbing and _looking
+		and not is_instance_valid(_ragdoll) and not is_instance_valid(_roof_exit_train))
+
+func press_roof_exit() -> void:
+	_roof_exit_queued = true
+
+func press_roof_exit_at(point: Vector2) -> bool:
+	if not _roof_exit_button.is_visible_in_tree() or not _roof_exit_button.get_global_rect().has_point(point):
+		return false
+	press_roof_exit()
+	return true
+
+func _handle_roof_exit_request(captured: bool) -> bool:
+	var requested := _roof_exit_queued
+	_roof_exit_queued = false
+	# Validate after the platform has carried the player for this physics tick.
+	if not requested or not captured or not _can_exit_connector():
+		return false
+	_begin_roof_exit()
+	return true
+
+func _begin_roof_exit() -> void:
+	var start: Vector3 = ride_train.to_local(global_position)
+	var center := start.x
+	for x: float in ride_train.CONNECTOR_X:
+		if absf(start.x-x)<0.90:
+			center = x
+			break
+	# A short animated move between two positions on the fictional game mesh.
+	var forward: Vector3 = ride_train.global_transform.basis.inverse()*(-_camera.global_transform.basis.z)
+	var side := signf(forward.x) if absf(forward.x)>0.25 else (-1.0 if start.x<center else 1.0)
+	_roof_exit_train = ride_train
+	_roof_exit_from = start
+	_roof_exit_to = Vector3(center+side*2.15,float(ride_train.ROOF_TOP)+0.025,0.0)
+	_roof_exit_elapsed = 0.0
+	_release_grip()
+	_hold_queued = false
+	_jump_queued = false
+	_use_queued = false
+	_roof_exit_button.hide()
+	_tool_view.hide()
+	velocity = Vector3.ZERO
+	_climb_visual_phase = 0.0
+	var facing := to_local(_roof_exit_train.to_global(_roof_exit_to))
+	_avatar.rotation.y = atan2(-facing.x,-facing.z)
+	GameAudio.play_ui(self,"equip",-15.0)
+
+func _advance_roof_exit(delta: float) -> void:
+	_roof_exit_elapsed += delta
+	var progress := clampf(_roof_exit_elapsed/ROOF_EXIT_TIME,0.0,1.0)
+	var pos := _roof_exit_from.lerp(_roof_exit_to,smoothstep(0.22,0.95,progress))
+	# Raise the capsule first, then move toward the roof without crossing the model.
+	pos.y = lerpf(_roof_exit_from.y,_roof_exit_to.y,smoothstep(0.0,0.39,progress))
+	pos.y += 0.14*smoothstep(0.08,0.40,progress)*(1.0-smoothstep(0.72,1.0,progress))
+	global_position = _roof_exit_train.to_global(pos)
+	velocity = Vector3.ZERO
+	_jump_queued = false
+	_hold_queued = false
+	_roof_exit_queued = false
+	_avatar.update_motion(delta,0.0,false,false,true)
+	_update_ride(delta)
+	_update_camera()
+	_aim_sight()
+	_update_interaction(false)
+	if progress>=1.0:
+		_roof_exit_train = null
+		_tool_view.visible = not _third_person and not selected_item.is_empty() and not crawling
 
 func _grip_origin() -> Vector3:
 	return global_position+Vector3.UP*_eye_height()*0.55
@@ -928,7 +1028,7 @@ func _update_ride(delta: float) -> void:
 	if _holding and (not is_instance_valid(_grip_target) or _grip_target.global_position.distance_to(_grip_origin())>1.28):
 		_release_grip()
 	_sheltered = ride_train.is_in_connector(global_position)
-	var airflow: bool = moving and not _sheltered and ride_train.speed >= ROOF_WIND_START
+	var airflow: bool = moving and not _sheltered and not is_instance_valid(_roof_exit_train) and ride_train.speed >= ROOF_WIND_START
 	if airflow:
 		# Arcade balance curve; no wind below the game's speed threshold.
 		_ride_gust_timer -= delta
@@ -951,6 +1051,7 @@ func _update_ride(delta: float) -> void:
 		_ride_gust_target = 0.0
 		_ride_gust_timer = 0.0
 	_ride_panel.visible = moving and not _inventory_open
+	_roof_exit_button.visible = _can_exit_connector()
 	_update_ride_wind(airflow,float(ride_train.speed))
 	_speed_label.text = "%d км/ч" % roundi(ride_train.speed*3.6)
 	var state := "Упор" if _connector_braced else ("Удержание" if _holding else "Свободно")

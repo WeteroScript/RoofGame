@@ -8,6 +8,11 @@ const END_X := -2350.0
 const TOP_SPEED := 270.0 / 3.6
 # The compact game route must allow time to reach top speed and brake again.
 const ACCEL := 3.0
+const CONTACT_GRACE := 1.0
+const FALL_BRAKE := 14.0
+const EMPTY_RETURN_DELAY := 1.25
+const EMPTY_RETURN_SPEED := 55.0
+enum RunPhase { WAITING, RIDING, FALL_BRAKING, RESET_HOLD, EMPTY_RETURN }
 const CAR_HALF_LENGTH := 10.85
 const ROOF_TOP := 3.64
 const CONNECTOR_TOP := 3.14
@@ -26,6 +31,9 @@ var stopped := true
 var waiting_for_player := false
 var _motor: AudioStreamPlayer3D
 var _board_timer := 0.0
+var _run_phase := RunPhase.WAITING
+var _contact_lost_for := 0.0
+var _reset_left := 0.0
 var _batch := {}
 var game_grips: Array[Node3D] = []
 var _roof_marker := Marker3D.new()
@@ -46,43 +54,113 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(clock):
 		return
-	if stopped and clock.minutes >= departure:
-		if has_rider():
-			stopped = false
-			waiting_for_player = false
-			GameAudio.play_at(self,"arrival",-7.0)
-			_motor.play()
-		else:
-			departure = clock.minutes+30.0
-			waiting_for_player = true
-		_update_board()
+	match _run_phase:
+		RunPhase.WAITING:
+			if clock.minutes >= departure:
+				if has_rider():
+					GameAudio.play_at(self,"arrival",-7.0)
+					_resume_ride()
+					_advance_ride(delta)
+				else:
+					departure = clock.minutes+30.0
+					waiting_for_player = true
+				_update_board()
+		RunPhase.RIDING:
+			_contact_lost_for = 0.0 if has_rider() else _contact_lost_for+delta
+			if _contact_lost_for >= CONTACT_GRACE:
+				_run_phase = RunPhase.FALL_BRAKING
+				_advance_fall_brake(delta)
+			else:
+				_advance_ride(delta)
+		RunPhase.FALL_BRAKING:
+			if has_rider():
+				_resume_ride()
+				_advance_ride(delta)
+			else:
+				_advance_fall_brake(delta)
+		RunPhase.RESET_HOLD:
+			if has_rider():
+				_resume_ride()
+				_advance_ride(delta)
+			else:
+				_reset_left -= delta
+				if _reset_left<=0.0:
+					_run_phase = RunPhase.EMPTY_RETURN
+					direction = 1.0
+					stopped = false
+					if not _motor.playing:
+						_motor.play()
+		RunPhase.EMPTY_RETURN:
+			if has_rider():
+				_resume_ride()
+				_advance_ride(delta)
+			elif _advance_to(STATION_X,EMPTY_RETURN_SPEED,delta):
+				_wait_at_home()
 	if not stopped:
-		var destination := END_X if direction<0.0 else STATION_X
-		var distance := absf(destination-position.x)
-		var target := minf(TOP_SPEED,sqrt(2.0*ACCEL*distance))
-		speed = move_toward(speed,target,ACCEL*delta)
-		position.x = move_toward(position.x,destination,speed*delta)
 		_motor.pitch_scale = 0.7+speed/TOP_SPEED*0.8
-		if absf(position.x-destination)<0.04 and speed<0.6:
-			position.x = destination
-			speed = 0.0
-			stopped = true
-			direction = -direction
-			departure = clock.minutes+(90.0 if destination==STATION_X else 30.0)
-			_motor.stop()
-			GameAudio.play_at(self,"arrival",-8.0)
-			waiting_for_player = false
 	_board_timer -= delta
 	if _board_timer <= 0.0:
 		_board_timer = 0.5
 		_update_board()
 
+func _resume_ride() -> void:
+	_run_phase = RunPhase.RIDING
+	_contact_lost_for = 0.0
+	stopped = false
+	waiting_for_player = false
+	if not _motor.playing:
+		_motor.play()
+
+func _advance_to(destination: float, speed_limit: float, delta: float) -> bool:
+	var distance := absf(destination-position.x)
+	var target := minf(speed_limit,sqrt(2.0*ACCEL*distance))
+	var previous_speed := speed
+	speed = move_toward(speed,target,ACCEL*delta)
+	position.x = move_toward(position.x,destination,(previous_speed+speed)*0.5*delta)
+	if absf(position.x-destination)>=0.04 or speed>=0.6:
+		return false
+	position.x = destination
+	speed = 0.0
+	return true
+
+func _advance_ride(delta: float) -> void:
+	var destination := END_X if direction<0.0 else STATION_X
+	if _advance_to(destination,TOP_SPEED,delta):
+		# A brief kinematic reversal, not a stop or a new scheduled departure.
+		direction = -direction
+
+func _advance_fall_brake(delta: float) -> void:
+	var previous_speed := speed
+	speed = move_toward(speed,0.0,FALL_BRAKE*delta)
+	position.x = clampf(position.x+direction*(previous_speed+speed)*0.5*delta,END_X,STATION_X)
+	if speed>0.0:
+		return
+	_run_phase = RunPhase.RESET_HOLD
+	_reset_left = EMPTY_RETURN_DELAY
+	stopped = true
+	_motor.stop()
+
+func _wait_at_home() -> void:
+	_run_phase = RunPhase.WAITING
+	direction = -1.0
+	stopped = true
+	waiting_for_player = false
+	departure = clock.minutes+30.0
+	_motor.stop()
+	_update_board()
+
 func _update_board() -> void:
 	if not is_instance_valid(board) or not is_instance_valid(clock):
 		return
-	var here := absf(position.x-STATION_X)<0.1 and stopped
-	var status := ("Ожидание игрока" if waiting_for_player else "Посадка открыта") if here else ("В пути" if not stopped else "На конечной")
-	var when: String = clock.format_time(departure) if here else "—"
+	var status := "В пути"
+	match _run_phase:
+		RunPhase.WAITING:
+			status = "Ожидание игрока" if waiting_for_player else "Посадка открыта"
+		RunPhase.FALL_BRAKING:
+			status = "Торможение"
+		RunPhase.RESET_HOLD, RunPhase.EMPTY_RETURN:
+			status = "Возвращается на станцию"
+	var when: String = clock.format_time(departure) if _run_phase==RunPhase.WAITING else "—"
 	board.text = "САПСАН  •  ПУТЬ 1\nОтправление  "+when+"\n"+status
 
 func _box(at: Vector3, size: Vector3, tint: String, kind := "painted", solid := false) -> void:
