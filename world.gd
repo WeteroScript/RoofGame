@@ -61,22 +61,25 @@ func _add_house(floor_count: int, at: Vector3, yaw: float, house_name := "") -> 
 
 func _daylight() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#779fc0")
-	sky_mat.sky_horizon_color = Color("#d0dce1")
-	sky_mat.ground_horizon_color = Color("#d2ceba")
-	sky_mat.ground_bottom_color = Color("#787968")
-	sky_mat.sun_angle_max = 3.2
+	sky_mat.sky_cover = preload("res://daylight.gd").cloud_cover()
+	sky_mat.sky_curve = 0.24
+	sky_mat.sun_angle_max = 8.0
+	sky_mat.sun_curve = 0.09
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#dfe8f1")
-	env.ambient_light_energy = 0.64
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.12
+	env.tonemap_white = 4.0
 	env.fog_enabled = true
-	env.fog_density = 0.00085
-	env.fog_light_color = Color("#abbaaf")
+	env.fog_sky_affect = 0.12
+	env.fog_sun_scatter = 0.16
+	env.fog_aerial_perspective = 0.42
 	var horizon := WorldEnvironment.new()
 	horizon.environment = env
 	add_child(horizon)
@@ -86,13 +89,17 @@ func _daylight() -> void:
 	sunlight.light_color = Color("#ffead6")
 	sunlight.light_energy = 0.42
 	sunlight.shadow_enabled = true
-	sunlight.directional_shadow_max_distance = 100
-	sunlight.shadow_bias = 0.15
+	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sunlight.directional_shadow_split_1 = 0.26
+	sunlight.directional_shadow_max_distance = 92
+	sunlight.directional_shadow_fade_start = 0.78
+	sunlight.shadow_bias = 0.07
 	sunlight.shadow_normal_bias = 1.0
 	add_child(sunlight)
 	game_clock.sun = sunlight
 	game_clock.environment = env
 	game_clock.sky = sky_mat
+	game_clock.warm_windows = Materials.apartment_window("window_lit")
 	add_child(game_clock)
 	game_clock.update_lighting()
 
@@ -132,10 +139,6 @@ func _primitive(kind: String) -> Mesh:
 		match kind:
 			"box":
 				_primitives[kind] = BoxMesh.new()
-			"ground":
-				var plane := PlaneMesh.new()
-				plane.size = Vector2.ONE
-				_primitives[kind] = plane
 			"tube":
 				var tube := CylinderMesh.new()
 				tube.height = 1
@@ -150,7 +153,21 @@ func _primitive(kind: String) -> Mesh:
 				crown.radius = 0.5
 				crown.radial_segments = 9
 				crown.rings = 4
-				_primitives[kind] = crown
+				# Keep one shared silhouette, with darker undersides and uneven leaf clusters.
+				var arrays := crown.get_mesh_arrays()
+				var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var colors := PackedColorArray()
+				for i in points.size():
+					var point := points[i]
+					var lobe := sin(point.x*16.0+point.y*9.0)*cos(point.z*13.0-point.y*7.0)
+					points[i] *= 1.0+0.15*lobe
+					var light := smoothstep(-0.45,0.40,point.y+0.09*lobe)
+					colors.append(Color(0.40,0.53,0.46).lerp(Color(1.0,1.0,0.83),light))
+				arrays[Mesh.ARRAY_VERTEX] = points
+				arrays[Mesh.ARRAY_COLOR] = colors
+				var foliage := ArrayMesh.new()
+				foliage.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+				_primitives[kind] = foliage
 	return _primitives[kind]
 
 
@@ -202,6 +219,9 @@ func _flush_geometry() -> void:
 	for key: String in _geometry:
 		var parts := key.split(":")
 		var paint := parts[1]
+		if parts[0] == "ground":
+			_ground_mesh(paint,_geometry[key])
+			continue
 		if not _materials.has(paint):
 			var family := _surface_family(paint,parts[0])
 			_materials[paint] = Materials.surface(family,Color(paint),family not in ["foliage","glass"])
@@ -215,11 +235,34 @@ func _flush_geometry() -> void:
 		var prop := MultiMeshInstance3D.new()
 		prop.multimesh = batch
 		prop.material_override = _materials[paint]
-		# Flat ground receives shadows but cannot shadow itself or adjacent lawns.
-		if parts[0] == "ground" or paint == "#85815f":
+		if paint == "#85815f":
 			prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(prop)
 	_geometry.clear()
+
+
+# One indexed mesh per ground paint. Use absolute XZ as UV so adjacent
+# rectangles from the clipping pass agree even across a narrow kerb.
+func _ground_mesh(paint: String, tiles: Array) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var index := 0
+	for tile: Transform3D in tiles:
+		for corner in [Vector3(-0.5,0,-0.5),Vector3(0.5,0,-0.5),Vector3(0.5,0,0.5),Vector3(-0.5,0,0.5)]:
+			var p: Vector3 = tile*corner
+			surface.set_normal(Vector3.UP)
+			surface.set_tangent(Plane(1,0,0,-1))
+			surface.set_uv(Vector2(p.x,p.z))
+			surface.add_vertex(p)
+		for offset in [0,1,2,0,2,3]:
+			surface.add_index(index+offset)
+		index += 4
+	var ground := MeshInstance3D.new()
+	ground.name = "Ground_"+paint.trim_prefix("#")
+	ground.mesh = surface.commit()
+	ground.material_override = Materials.ground_surface(_surface_family(paint,"ground"),Color(paint))
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ground)
 
 
 func _surface(at: Vector3, size: Vector2, paint: String, layer: Surface) -> void:
@@ -245,6 +288,9 @@ func _flush_surfaces() -> void:
 					break
 			if not surface.paint.is_empty():
 				for part in visible_parts:
+					# Ignore sub-millimetre clipping residue before converting to world vertices.
+					if minf(part.size.x,part.size.y)<0.0001:
+						continue
 					var center := part.get_center()
 					_instance("ground",surface.paint,Vector3(center.x,0.0205,center.y),Vector3(part.size.x,1.0,part.size.y))
 			covered.append(rect)
@@ -364,7 +410,10 @@ func _street_furniture() -> void:
 		lamp.position = base+Vector3(0.86,5.15,0)
 		lamp.omni_range = 9.0
 		lamp.light_color = Color("#ffcf90")
-		lamp.light_energy = 1.0
+		lamp.light_energy = 2.4
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 40.0
+		lamp.distance_fade_length = 18.0
 		lamp.visible = false
 		add_child(lamp)
 		game_clock.lamps.append(lamp)

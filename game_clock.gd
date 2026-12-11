@@ -5,6 +5,7 @@ var sun: DirectionalLight3D
 var environment: Environment
 var sky: ProceduralSkyMaterial
 var _update_in := 0.0
+var warm_windows: StandardMaterial3D
 var lamps: Array[OmniLight3D] = []
 
 func _ready() -> void:
@@ -26,18 +27,27 @@ func update_lighting() -> void:
 		return
 	var angle := (fposmod(minutes,1440.0)-360.0)*TAU/1440.0
 	var altitude := sin(angle)
-	var day := smoothstep(-0.15,0.22,altitude)
-	var twilight := (1.0-smoothstep(0.0,0.35,absf(altitude)))*0.65
+	var day := smoothstep(-0.16,0.24,altitude)
+	var twilight := 1.0-smoothstep(0.0,0.43,absf(altitude))
+	var noon := smoothstep(0.0,0.80,altitude)
+	var daylight := smoothstep(-0.04,0.16,altitude)
 	sun.rotation_degrees = Vector3(-maxf(3.0,altitude*70.0),rad_to_deg(angle)+70.0,0)
-	sun.light_energy = 0.04+day*0.52
-	sun.shadow_enabled = day>0.15
-	sun.light_color = Color("#ffefd9").lerp(Color("#ffa76f"),twilight)
-	environment.ambient_light_energy = lerpf(0.27,0.64,day)
-	environment.ambient_light_color = Color("#8399c9").lerp(Color("#dfe8f1"),day)
-	sky.sky_top_color = Color("#10192f").lerp(Color("#779fc0"),day)
-	sky.sky_horizon_color = Color("#283852").lerp(Color("#d0dce1"),day).lerp(Color("#e49b77"),twilight)
-	sky.ground_horizon_color = Color("#202b3d").lerp(Color("#d2ceba"),day)
-	sky.ground_bottom_color = Color("#1b2430").lerp(Color("#787968"),day)
-	environment.fog_light_color = Color("#24334b").lerp(Color("#abbaaf"),day)
+	sun.light_energy = 0.025+daylight*lerpf(0.76,1.04,noon)
+	sun.shadow_enabled = daylight>0.08
+	sun.light_color = Color("#98b7ef").lerp(Color("#fff2dd").lerp(Color("#ff9960"),twilight),daylight)
+	environment.ambient_light_energy = lerpf(0.32,0.53,day)
+	environment.ambient_light_color = Color("#91aada").lerp(Color("#cadffc"),day)
+	var horizon := Color("#304463").lerp(Color("#c6e0ef"),day).lerp(Color("#ffac7c"),twilight*0.88)
+	sky.sky_top_color = Color("#0a1229").lerp(Color("#397cb8"),day).lerp(Color("#555889"),twilight*0.62)
+	sky.sky_horizon_color = horizon
+	sky.ground_horizon_color = horizon.darkened(0.12)
+	sky.ground_bottom_color = Color("#1b2430").lerp(Color("#776f59"),day)
+	sky.sky_cover_modulate = Color("#38486e").lerp(Color("#fff9ed"),day).lerp(Color("#ffc195"),twilight*0.9)
+	environment.fog_light_color = horizon
+	environment.fog_density = 0.00145+0.0011*twilight
+	var lamp_power := 1.0-smoothstep(-0.09,0.14,altitude)
+	if warm_windows != null:
+		warm_windows.emission_energy_multiplier = lerpf(0.05,1.35,lamp_power)
 	for lamp in lamps:
-		lamp.visible = day<0.7
+		lamp.visible = lamp_power>0.01
+		lamp.light_energy = lamp_power*2.4

@@ -41,7 +41,15 @@ static func surface(kind: String, tint: Color, world_space := true) -> StandardM
 	mat.roughness = float(profile[1])
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if int(profile[2]) > 0:
-		mat.albedo_texture = _texture(kind)
+		match kind:
+			"asphalt":
+				mat.albedo_texture = preload("res://textures/asphalt.jpg")
+			"concrete":
+				mat.albedo_texture = preload("res://textures/concrete.jpg")
+			"membrane":
+				mat.albedo_texture = preload("res://textures/bitumen.jpg")
+			_:
+				mat.albedo_texture = _texture(kind)
 		# Use ordinary mesh UVs on every renderer. World triplanar mapping
 		# on scaled MultiMesh instances loses the intended colours on some phones.
 		if world_space and kind != "glass":
@@ -57,6 +65,9 @@ static func surface(kind: String, tint: Color, world_space := true) -> StandardM
 		else:
 			mat.uv1_scale = Vector3.ONE
 	match kind:
+		"foliage":
+			mat.vertex_color_use_as_albedo = true
+			mat.roughness = 0.94
 		"metal":
 			mat.metallic = 0.50
 		"painted":
@@ -239,4 +250,27 @@ static func apartment_window(style: String) -> StandardMaterial3D:
 		mat.emission = Color.WHITE
 		mat.emission_energy_multiplier = 0.45
 	_materials[style] = mat
+	return mat
+
+# Ground is in metres. Only materials used on horizontal surfaces need relief.
+static var _relief: Dictionary = {}
+static func ground_surface(kind: String, tint: Color) -> StandardMaterial3D:
+	var key := "ground:"+kind+tint.to_html()
+	if _materials.has(key):
+		return _materials[key]
+	var mat := surface(kind,tint,false).duplicate() as StandardMaterial3D
+	var metres: float = {"asphalt":3.5,"paving":1.8,"grass":2.8,"soil":2.0}.get(kind,2.4)
+	mat.uv1_scale = Vector3(1.0/metres,1.0/metres,1.0)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if kind in ["asphalt","paving","concrete"]:
+		if not _relief.has(kind):
+			var height := mat.albedo_texture.get_image()
+			height.clear_mipmaps()
+			height.bump_map_to_normal_map(1.8 if kind=="paving" else 0.9)
+			height.generate_mipmaps()
+			_relief[kind] = ImageTexture.create_from_image(height)
+		mat.normal_enabled = true
+		mat.normal_texture = _relief[kind]
+		mat.normal_scale = 0.68
+	_materials[key] = mat
 	return mat
