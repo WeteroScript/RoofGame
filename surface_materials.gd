@@ -202,3 +202,41 @@ static func _texture(kind: String) -> Texture2D:
 	var texture := ImageTexture.create_from_image(image)
 	_textures[kind] = texture
 	return texture
+
+# One opaque, mipmapped facade card per lighting variant. No alpha sorting.
+static func apartment_window(style: String) -> StandardMaterial3D:
+	if _materials.has(style):
+		return _materials[style]
+	var lit := style == "window_lit"
+	var sky := Color("#ffd996") if lit else Color("#92b6c8" if style == "window_sky" else "#627f93")
+	var shade := Color("#ad693f") if lit else Color("#243541")
+	var image := Image.create(128,128,false,Image.FORMAT_RGB8)
+	for y in 128:
+		var v := y/128.0
+		for x in 128:
+			var u := x/128.0
+			var edge := mini(mini(x,127-x),mini(y,127-y))
+			var bar := mini(abs(x-78),abs(y-36) if x>78 else 128)
+			var color := sky.lerp(shade,smoothstep(0.0,0.94,v))
+			if lit and (x<26 or x>105):
+				color = color.darkened(0.18+0.07*cos(x*0.68))
+			elif not lit and absf(u+0.46*v-0.65)<0.12:
+				color = color.lightened(0.09)
+			if edge<2:
+				color = Color("#474846")
+			elif edge<7 or bar<=2:
+				color = Color("#dfd9c8")
+			elif edge<9 or bar<=4 or y<14:
+				color = color.darkened(0.45)
+			image.set_pixel(x,y,color)
+	image.generate_mipmaps()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(image)
+	mat.roughness = 0.32
+	if lit:
+		mat.emission_enabled = true
+		mat.emission_texture = mat.albedo_texture
+		mat.emission = Color.WHITE
+		mat.emission_energy_multiplier = 0.45
+	_materials[style] = mat
+	return mat

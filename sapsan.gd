@@ -80,14 +80,69 @@ func _box(at: Vector3, size: Vector3, tint: String, kind := "painted", solid := 
 		_batch[key] = []
 	_batch[key].append(Transform3D(Basis.from_scale(size),at))
 	if solid:
-		var shape := BoxShape3D.new()
-		shape.size = size
-		var collision := CollisionShape3D.new()
-		collision.shape = shape
-		collision.position = at
-		add_child(collision)
+		_collision(at,size)
+
+func _collision(at: Vector3, size: Vector3) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	collision.position = at
+	add_child(collision)
+
+# Cross sections along the cab. The same mesh faces both directions.
+# Each profile stores distance, half width, sill and roof height.
+func _cab_mesh() -> ArrayMesh:
+	var sections := [
+		Vector4(47.55,1.50,0.43,3.59), Vector4(48.22,1.47,0.43,3.46),
+		Vector4(49.18,1.33,0.48,2.88), Vector4(49.94,1.14,0.58,2.17),
+		Vector4(50.58,0.87,0.77,1.86), Vector4(50.84,0.61,1.01,1.59)
+	]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var previous := PackedVector3Array()
+	for i in sections.size():
+		var profile: Vector4 = sections[i]
+		var x := profile.x
+		var w := profile.y
+		var low := profile.z
+		var top := profile.w
+		var belt := minf(1.48,top-0.18)
+		var ring := PackedVector3Array([
+			Vector3(x,low,-w*0.78),Vector3(x,low+0.18,-w),
+			Vector3(x,belt,-w),Vector3(x,top-0.16,-w*0.88),
+			Vector3(x,top,-w*0.69),Vector3(x,top,w*0.69),
+			Vector3(x,top-0.16,w*0.88),Vector3(x,belt,w),
+			Vector3(x,low+0.18,w),Vector3(x,low,w*0.78)
+		])
+		if i>0:
+			for j in ring.size():
+				var k := (j+1)%ring.size()
+				var paint := "#d0d5d8"
+				if j in [0,8,9]:
+					paint = "#343e47"
+				elif j in [1,7] or i>=4:
+					paint = "#c74346"
+				elif i in [2,3] and j in [3,4,5]:
+					paint = "#203b50"
+				surface.set_color(Color(paint))
+				for vertex in [previous[j],ring[j],ring[k],previous[j],ring[k],previous[k]]:
+					surface.add_vertex(vertex)
+		previous = ring
+	surface.set_color(Color("#a92d36"))
+	for j in range(1,previous.size()-1):
+		for vertex in [previous[0],previous[j+1],previous[j]]:
+			surface.add_vertex(vertex)
+	surface.generate_normals()
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	paint.roughness = 0.34
+	surface.set_material(paint)
+	return surface.commit()
 
 func _build() -> void:
+	var wheels: Array[Transform3D] = []
 	for car in 4:
 		var x := (car-1.5)*24.0
 		_box(Vector3(x,1.9,0),Vector3(23.2,2.95,3.0),"#d0d5d8","painted",true)
@@ -100,9 +155,12 @@ func _build() -> void:
 				_box(Vector3(x+bay*1.74,2.56,side*1.545),Vector3(0.10,0.89,0.025),"#d0d5d8")
 			for door_x in [-10.2,10.2]:
 				_box(Vector3(x+door_x,1.83,side*1.55),Vector3(1.05,2.24,0.045),"#a7b3b9","metal")
+				_box(Vector3(x+door_x,2.45,side*1.58),Vector3(0.70,0.71,0.025),"#36576b","glass")
+				_box(Vector3(x+door_x,0.87,side*1.58),Vector3(1.05,0.12,0.025),"#c74346")
+			_box(Vector3(x,3.14,side*1.51),Vector3(23.1,0.085,0.03),"#c74346")
 			for bogie in [-7.8,7.8]:
 				for axle in [-0.75,0.75]:
-					_box(Vector3(x+bogie+axle,0.40,side*1.16),Vector3(0.74,0.74,0.38),"#353b40","rubber")
+					wheels.append(Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3(x+bogie+axle,0.40,side*1.30)))
 		if car<3:
 			_box(Vector3(x+12,1.9,0),Vector3(0.82,2.64,2.72),"#303940","rubber",true)
 			# Fictional broad game deck over the stylized connector.
@@ -110,38 +168,51 @@ func _build() -> void:
 			_game_fixture(Vector3(x+12,3.60,0))
 		for offset in [-5.0,5.0]:
 			_game_fixture(Vector3(x+offset,3.60,0))
-	# Stylized tapered cab noses (decorative; no real train access details).
+	var wheel := CylinderMesh.new()
+	wheel.radial_segments = 10
+	wheel.rings = 0
+	wheel.top_radius = 0.37
+	wheel.bottom_radius = 0.37
+	wheel.height = 0.38
+	wheel.material = Materials.surface("rubber",Color("#232a30"),false)
+	_instances(wheel,wheels)
+	var cab := _cab_mesh()
+	var cab_shape := cab.create_convex_shape()
+	_instances(cab,[Transform3D.IDENTITY,Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO)])
 	for side in [-1,1]:
-		var x: float = side*48.0
-		_box(Vector3(x,1.72,0),Vector3(1.6,2.52,2.82),"#c74346","painted",true)
-		_box(Vector3(x+side*1.05,1.64,0),Vector3(0.55,1.95,2.20),"#d0d5d8","painted")
-		_box(Vector3(x+side*0.83,2.55,0),Vector3(0.08,0.56,2.14),"#283f50","glass")
-		for z in [-0.78,0.78]:
-			_box(Vector3(x+side*1.34,1.36,z),Vector3(0.06,0.18,0.35),"#fff0c4","light")
+		var shell := CollisionShape3D.new()
+		shell.shape = cab_shape
+		shell.rotation.y = PI if side<0 else 0.0
+		add_child(shell)
+		for z in [-0.69,0.69]:
+			_box(Vector3(side*50.54,1.62,z),Vector3(0.24,0.12,0.36),"#fff0c4","light")
 	for key in _batch:
 		var parts: PackedStringArray = key.split(":")
 		var mesh := BoxMesh.new()
 		mesh.material = Materials.surface(parts[0],Color(parts[1]),false)
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = mesh
-		multi.instance_count = _batch[key].size()
-		for i in multi.instance_count:
-			multi.set_instance_transform(i,_batch[key][i])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = multi
-		add_child(node)
+		_instances(mesh,_batch[key])
 	_batch.clear()
 	for side in [-1,1]:
 		var sign := Label3D.new()
 		sign.text = "САПСАН"
-		sign.position = Vector3(0,1.85,side*1.58)
+		sign.position = Vector3(side*12.0,1.85,side*1.58)
 		sign.rotation.y = PI if side<0 else 0.0
 		sign.font_size = 70
 		sign.pixel_size = 0.008
-		sign.modulate = Color("#e5edf1")
+		sign.modulate = Color("#233e5a")
 		add_child(sign)
 
+
+func _instances(mesh: Mesh, poses: Array) -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = poses.size()
+	for i in poses.size():
+		multi.set_instance_transform(i,poses[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multi
+	add_child(node)
 
 func has_rider() -> bool:
 	for player in get_tree().get_nodes_in_group("player"):

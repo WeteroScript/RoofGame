@@ -65,18 +65,19 @@ func _flush() -> void:
 			"glass":"glass","sky":"glass","lit":"light","tile":"tile","wood":"wood",
 			"landing":"tile","tread":"terrazzo","edge":"plain","enamel":"painted"
 		}
-		var family: String = families[key]
-		var material := Materials.surface(family,Color(PALETTE[key]),family!="glass")
 		var mesh: PrimitiveMesh
-		if key == "landing":
-			var floor_surface := PlaneMesh.new()
-			floor_surface.size = Vector2.ONE
-			mesh = floor_surface
+		if key.begins_with("window_"):
+			mesh = QuadMesh.new()
+			mesh.material = Materials.apartment_window(key)
 		else:
-			var box := BoxMesh.new()
-			box.size = Vector3.ONE
-			mesh = box
-		mesh.material = material
+			var family: String = families[key]
+			if key == "landing":
+				var floor_surface := PlaneMesh.new()
+				floor_surface.size = Vector2.ONE
+				mesh = floor_surface
+			else:
+				mesh = BoxMesh.new()
+			mesh.material = Materials.surface(family,Color(PALETTE[key]),family!="glass")
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		multimesh.mesh = mesh
@@ -85,6 +86,8 @@ func _flush() -> void:
 			multimesh.set_instance_transform(i, batches[key][i])
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = multimesh
+		if key.begins_with("window_") or key == "landing":
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(instance)
 	batches.clear()
 
@@ -114,6 +117,12 @@ func _entrance_details() -> void:
 	_box(Vector3(0,2.62,8.90),Vector3(5.35,0.22,1.96),"stone",true)
 	_box(Vector3(0,2.61,9.90),Vector3(5.40,0.16,0.07),"door_frame")
 	for side in [-1,1]:
+		# Enamel portal, ribbed soffit and recessed porch lighting.
+		_box(Vector3(side*1.68,1.25,8.012),Vector3(1.62,2.50,0.022),"enamel")
+		_box(Vector3(side*1.68,0.16,8.03),Vector3(1.62,0.32,0.04),"door_frame")
+		_box(Vector3(side*1.64,2.48,9.23),Vector3(0.84,0.045,0.13),"lit")
+		for rib in 6:
+			_box(Vector3(side*(0.2+rib*0.42),2.49,8.91),Vector3(0.055,0.04,1.83),"metal")
 		var post_x: float = side * 2.48
 		_box(Vector3(post_x,1.26,9.64),Vector3(0.13,2.52,0.13),"door_frame",true)
 		_box(Vector3(post_x,0.1,9.64),Vector3(0.30,0.20,0.30),"stone",true)
@@ -127,9 +136,16 @@ func _entrance_details() -> void:
 			_box(Vector3(bench_x,0.46,8.38+slat*0.13),Vector3(1.24,0.05,0.115),"wood",true)
 		for slat in 2:
 			_box(Vector3(bench_x,0.64+slat*0.13,8.38),Vector3(1.24,0.115,0.05),"wood",true)
+	# Mailboxes against the inside of the street wall, clear of the door swing.
+	_box(Vector3(2.87,1.35,7.77),Vector3(1.78,1.04,0.14),"door_frame")
+	for row in 4:
+		for col in 5:
+			var slot := Vector3(2.19+col*0.34,0.99+row*0.24,7.68)
+			_box(slot,Vector3(0.32,0.22,0.05),"green")
+			_box(slot+Vector3(0,0.05,-0.03),Vector3(0.23,0.03,0.018),"door_frame")
 	_box(Vector3(0,2.18,8.03),Vector3(1.72,0.10,0.12),"door_frame")
 	_box(Vector3(1.02,1.35,8.05),Vector3(0.18,0.31,0.08),"door_frame")
-	_box(Vector3(1.02,1.44,8.094),Vector3(0.11,0.05,0.014),"glass")
+	_box(Vector3(1.02,1.44,8.094),Vector3(0.11,0.05,0.014),"lit")
 	for row in 4:
 		for col in 3:
 			_box(Vector3(0.979+col*0.041,1.38-row*0.042,8.10),Vector3(0.024,0.025,0.018),"steel")
@@ -143,6 +159,11 @@ func _profile(h: float) -> void:
 				_box(Vector3(edge*(width/2-0.36),h/2,side*8.08),Vector3(0.57,h,0.18),"stripe")
 		elif floors == 12:
 			for section in 4:
+				if side == 1 and section == 0:
+					var span := width/2-2.7
+					for wing in [-1,1]:
+						_box(Vector3(wing*(2.7+span/2),0.23,8.09),Vector3(span,0.30,0.16),"tile")
+					continue
 				_box(Vector3(0,section*9+0.23,side*8.09),Vector3(width,0.30,0.16),"tile")
 		else:
 			_box(Vector3(0,h-0.20,side*8.10),Vector3(width,0.32,0.18),"cream")
@@ -178,6 +199,11 @@ func _storey(i: int) -> void:
 	_box(Vector3(-4.48,y+1.35,6.55),Vector3(0.055,2.7,2.5),"plaster")
 	_box(Vector3(-4.44,y+0.62,6.55),Vector3(0.055,1.24,2.5),"enamel")
 	_box(Vector3(-4.4,y+1.05,6.56),Vector3(0.065,2.1,0.92),"stripe")
+	for edge in [-1,1]:
+		_box(Vector3(-4.37,y+1.06,6.56+edge*0.49),Vector3(0.10,2.12,0.065),"door_frame")
+	_box(Vector3(-4.37,y+2.14,6.56),Vector3(0.10,0.07,1.05),"door_frame")
+	_box(Vector3(-4.32,y+1.02,6.87),Vector3(0.10,0.045,0.16),"metal")
+	_box(Vector3(-4.36,y+1.57,6.56),Vector3(0.03,0.06,0.06),"door_frame")
 	_sign(str(i + 1), Vector3(0.9,y+1.77,7.805),PI,0.012)
 	_box(Vector3(0.9,y+1.77,7.835),Vector3(0.58,0.52,0.06),"green")
 	_box(Vector3(-2.3,y+2.52,7.81),Vector3(0.62,0.14,0.12),"lit")
@@ -207,35 +233,36 @@ func _facade(i: int) -> void:
 	var y := STOREY*i
 	for side in [-1,1]:
 		var front_z: float = side * 8.03
-		_box(Vector3(0,y+0.10,front_z),Vector3(width,0.065,0.065),"joint")
+		if i>0 or side<0:
+			_box(Vector3(0,y+0.10,front_z),Vector3(width,0.065,0.065),"joint")
 		var cols := int(width/3.0)
 		for c in cols:
 			var x := (c-(cols-1)*0.5)*3.0
 			if side == 1 and i == 0 and absf(x)<2.5:
 				continue
 			var z: float = front_z+side*0.035
-			_window(Vector3(x,y+1.65,z),side,false,i+c)
+			_window(Vector3(x,y+1.65,z),side,false,i*7+c*3+floors+side)
 			var balcony := (c == 1 or c == cols-2) and i>0
 			if floors==16:
 				balcony = c == cols/2 and i>0
 			if balcony:
 				_box(Vector3(x,y+0.25,z+side*0.45),Vector3(2.45,0.15,0.9),"stone")
 				_box(Vector3(x,y+0.7,z+side*0.88),Vector3(2.45,0.85,0.095),"stripe" if floors==9 else "cream")
+				_box(Vector3(x,y+1.16,z+side*0.88),Vector3(2.48,0.07,0.14),"door_frame")
 				for edge in [-1,1]:
 					_box(Vector3(x+edge*1.17,y+0.7,z+side*0.43),Vector3(0.10,0.85,0.85),"stone")
 			if c<cols-1:
 				_box(Vector3(x+1.5,y+1.5,front_z),Vector3(0.035,2.94,0.04),"joint")
 		for c in 4:
 			var z := (c-1.5)*3.5
-			_window(Vector3(side*(width/2+0.045),y+1.64,z),side,true,i+c)
+			_window(Vector3(side*(width/2+0.045),y+1.64,z),side,true,i*5+c+floors+side)
 		_box(Vector3(side*(width/2+0.03),y+0.1,0),Vector3(0.045,0.065,16),"joint")
 
 func _window(p: Vector3,side: int,end_wall: bool,seed_value: int) -> void:
 	var basis := Basis(Vector3.UP, PI*0.5 if end_wall else 0.0)
-	var glass := "lit" if seed_value%11==3 else ("sky" if seed_value%4==0 else "glass")
-	_box(p, Vector3(1.64,1.49,0.07),"frame",false,basis)
-	_box(p+basis.z*side*0.046,Vector3(1.47,1.31,0.045),glass,false,basis)
-	_box(p+basis.z*side*0.080,Vector3(0.052,1.34,0.04),"frame",false,basis)
+	var style := "window_lit" if seed_value%11==3 else ("window_sky" if seed_value%4==0 else "window_dark")
+	var outward := basis if side>0 else basis.rotated(Vector3.UP,PI)
+	_box(p+outward.z*0.055,Vector3(1.64,1.49,1),style,false,outward)
 	_box(p-Vector3.UP*0.76,Vector3(1.78,0.09,0.27),"stone",false,basis)
 
 func _roof(h: float) -> void:

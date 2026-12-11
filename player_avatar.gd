@@ -14,7 +14,7 @@ var _held := Node3D.new()
 var _held_item := ""
 var _action := ""
 var _action_time := 0.0
-var _fallback := Node3D.new()
+var _fallback: Node3D
 var _arms: Array[Node3D] = []
 var _elbows: Array[Node3D] = []
 var _legs: Array[Node3D] = []
@@ -43,6 +43,7 @@ func _ready() -> void:
 							_clips[name] = clip
 							_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 					if _clips.size() == 3:
+						_correct_stride()
 						_install_actions()
 						var rigs := model.find_children("*", "Skeleton3D", true, false)
 						if not rigs.is_empty():
@@ -85,13 +86,23 @@ func update_motion(delta: float, pace: float, running: bool, grounded: bool, cli
 		name += "Hold"
 	_held.visible = not climbing and not prone and not is_instance_valid(_grip_target) and not _held_item.is_empty()
 	if _anim != null:
-		var speed := clampf(pace / (3.6 if name.begins_with("Run") else 1.65), 0.65, 1.35) if name.begins_with("Walk") or name.begins_with("Run") else 1.0
 		if not _clips.has(name):
 			name = "Idle"
+		var stride := name.begins_with("Walk") or name.begins_with("Run")
+		var speed := 1.0
+		if stride or name == "Crawl":
+			var step := 0.50 if name == "Crawl" else (1.03 if name.begins_with("Run") else 0.72)
+			speed = clampf(pace*_anim.get_animation(_clips[name]).length/(2.0*step),0.08,1.45)
+		elif climbing and delta<=0.0:
+			speed = 0.0
 		if _active != name:
+			var sync := stride and (_active.begins_with("Walk") or _active.begins_with("Run"))
+			var phase := _anim.current_animation_position/_anim.current_animation_length if sync else 0.0
 			_active = name
-			_anim.play(_clips[name], 0.15)
-		_anim.speed_scale = 0.0 if climbing and delta<=0.0 else speed
+			_anim.play(_clips[name],0.07 if name in ["Land","Jump"] else 0.14)
+			if sync:
+				_anim.seek(phase*_anim.current_animation_length,true)
+		_anim.speed_scale = speed
 		return
 	if _legs.size() != 2:
 		return
@@ -138,6 +149,7 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, tint: String) -> void:
 
 
 func _build_fallback() -> void:
+	_fallback = Node3D.new()
 	_visual_root.add_child(_fallback)
 	_box(_fallback,Vector3(0,1.18,0),Vector3(0.42,0.50,0.24),"#54646c")
 	_box(_fallback,Vector3(0,0.89,0),Vector3(0.34,0.19,0.23),"#343e47")
@@ -173,13 +185,34 @@ func _rot(x: float, y: float, z: float) -> Quaternion:
 	return Quaternion(Vector3.RIGHT,deg_to_rad(x))*Quaternion(Vector3.UP,deg_to_rad(y))*Quaternion(Vector3.BACK,deg_to_rad(z))
 
 
+# The GLB toes face +Z. Positive local X swings a hanging leg backwards.
+# Correct private clip copies before producing the equipped variants.
+func _correct_stride() -> void:
+	var library := AnimationLibrary.new()
+	_anim.add_animation_library("stride",library)
+	for name in ["Idle","Walk","Run"]:
+		var clip := _anim.get_animation(_clips[name]).duplicate() as Animation
+		for i in clip.get_track_count():
+			var path := clip.track_get_path(i)
+			if clip.track_get_type(i) != Animation.TYPE_ROTATION_3D or path.get_subname_count()==0:
+				continue
+			var bone := String(path.get_subname(path.get_subname_count()-1))
+			if not bone.begins_with("UpperLeg") and not bone.begins_with("LowerLeg") and not bone.begins_with("Foot") and not bone.begins_with("LowerArm"):
+				continue
+			for k in clip.track_get_key_count(i):
+				var q: Quaternion = clip.track_get_key_value(i,k)
+				clip.track_set_key_value(i,k,Quaternion(-q.x,-q.y,q.z,q.w))
+		library.add_animation(name,clip)
+		_clips[name] = "stride/"+name
+
+
 func _pose(legs: Vector4, arms: Vector4, chest := 0.0) -> Dictionary:
 	return {
-		"UpperLeg_L":_rot(legs.x,0,0), "LowerLeg_L":_rot(legs.y,0,0),
-		"UpperLeg_R":_rot(legs.z,0,0), "LowerLeg_R":_rot(legs.w,0,0),
-		"Foot_L":_rot(-legs.x-legs.y,0,0), "Foot_R":_rot(-legs.z-legs.w,0,0),
-		"UpperArm_L":_rot(arms.x,0,-86), "LowerArm_L":_rot(0,arms.y,0),
-		"UpperArm_R":_rot(arms.z,0,86), "LowerArm_R":_rot(0,-arms.w,0),
+		"UpperLeg_L":_rot(-legs.x,0,0), "LowerLeg_L":_rot(-legs.y,0,0),
+		"UpperLeg_R":_rot(-legs.z,0,0), "LowerLeg_R":_rot(-legs.w,0,0),
+		"Foot_L":_rot(legs.x+legs.y,0,0), "Foot_R":_rot(legs.z+legs.w,0,0),
+		"UpperArm_L":_rot(arms.x,0,-86), "LowerArm_L":_rot(0,-arms.y,0),
+		"UpperArm_R":_rot(arms.z,0,86), "LowerArm_R":_rot(0,arms.w,0),
 		"Spine":_rot(chest,0,0), "Chest":_rot(0,0,0), "Head":_rot(-chest,0,0),
 	}
 
@@ -201,8 +234,11 @@ func _make_clip(library: AnimationLibrary, name: String, duration: float, poses:
 			var track := clip.add_track(Animation.TYPE_POSITION_3D)
 			clip.track_set_path(track,path)
 			var rest: Vector3 = idle.track_get_key_value(i,0)
-			clip.position_track_insert_key(track,0.0,rest)
-			clip.position_track_insert_key(track,duration,rest)
+			for k in poses.size():
+				var offset := 0.0
+				if bone == "Hips" and name == "Land" and k == 1:
+					offset = -0.095
+				clip.position_track_insert_key(track,duration*k/float(poses.size()-1),rest+Vector3.UP*offset)
 	library.add_animation(name,clip)
 	_clips[name] = "actions/"+name
 
@@ -216,13 +252,14 @@ func _install_actions() -> void:
 	var fall := _pose(Vector4(6,-15,14,-27),Vector4(-15,20,-28,25),0)
 	var crouch := _pose(Vector4(30,-58,30,-58),Vector4(-24,30,-24,30),-8)
 	var climb_a := _pose(Vector4(55,-72,8,-20),Vector4(-155,30,-75,65),-8)
+	var passing := _pose(Vector4(30,-45,30,-45),Vector4(-112,46,-112,46),-6)
 	var climb_b := _pose(Vector4(8,-20,55,-72),Vector4(-75,65,-155,30),-8)
 	_make_clip(library,"Reach",0.48,[rest,reach,reach,rest])
 	_make_clip(library,"Equip",0.42,[rest,reach,rest])
 	_make_clip(library,"Jump",0.30,[crouch,up,up])
 	_make_clip(library,"Fall",0.28,[up,fall,fall])
 	_make_clip(library,"Land",0.25,[fall,crouch,rest])
-	_make_clip(library,"Climb",0.72,[climb_a,climb_b,climb_a],true)
+	_make_clip(library,"Climb",0.72,[climb_a,passing,climb_b,passing,climb_a],true)
 	var ride := _pose(Vector4(22,-38,22,-38),Vector4(-27,38,-27,38),-5)
 	_make_clip(library,"Ride",1.0,[ride,ride],true)
 	var tired := _pose(Vector4(8,-18,8,-18),Vector4(-8,12,-8,12),12)
@@ -244,7 +281,7 @@ func _install_actions() -> void:
 				continue
 			for k in range(clip.track_get_key_count(i)-1,-1,-1):
 				clip.track_remove_key(i,k)
-			var pose := _rot(-24,0,86) if bone == "UpperArm_R" else _rot(0,-48,0)
+			var pose := _rot(-24,0,86) if bone == "UpperArm_R" else _rot(0,48,0)
 			clip.rotation_track_insert_key(i,0.0,pose)
 			clip.rotation_track_insert_key(i,clip.length,pose)
 		library.add_animation(name+"Hold",clip)

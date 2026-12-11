@@ -62,6 +62,10 @@ func facade(height: float, brick_top: float, levels: int, number: int) -> void:
 			box(Vector3(x,brick_top,z+side*0.06),Vector3(2.47,0.15,0.25),LIGHT)
 		for x in [-5.37,5.37]:
 			glazed_shaft(Vector3(x,0,z),side,levels,number)
+		# Deep vertical reveals between the brick piers and curtain wall.
+		for reveal in [-8.35,-2.39,2.39,8.35]:
+			box(Vector3(reveal,(height+LOBBY_HEIGHT)/2,z+side*0.18),
+				Vector3(0.14,height-LOBBY_HEIGHT,0.42),LIGHT)
 		var x: float = side*(WIDTH/2+0.07)
 		glazed_shaft(Vector3(x,0,0),side,levels,number+1,PI/2)
 		for end in [-1,1]:
@@ -113,6 +117,11 @@ func lobby(number: int) -> void:
 		apartment_door(Vector3(side*10.81,0,0.5),-side*PI/2)
 	box(Vector3(0,2.83,8.16),Vector3(3.66,0.13,2.32),FRAME)
 	box(Vector3(0,3.10,10.25),Vector3(5.5,0.22,2.8),BASE,true)
+	box(Vector3(0,3.38,11.61),Vector3(5.52,0.60,0.12),FRAME)
+	for side in [-1,1]:
+		for fin in 5:
+			box(Vector3(side*(1.87+fin*0.18),1.49,9.76),Vector3(0.08,2.98,0.38),UPHOLSTERY)
+		box(Vector3(side*2.25,2.97,10.77),Vector3(0.075,0.04,1.49),WARM_LIGHT)
 	box(Vector3(0,2.96,9.94),Vector3(3.1,0.07,0.14),WARM_LIGHT)
 	box(Vector3(0,0.018,8.4),Vector3(2.7,0.015,2.2),"#44494b")
 	box(Vector3(-7.1,0.54,-3.3),Vector3(3.0,1.08,0.88),LINER,true)
@@ -148,7 +157,7 @@ func lobby(number: int) -> void:
 	light.light_energy = 1.05
 	light.omni_range = 14
 	world.add_child(light)
-	city.add_sign("КОРПУС %02d" % number,origin+Vector3(0,3.54,10.46),0.012)
+	city.add_sign("КОРПУС %02d" % number,origin+Vector3(0,3.38,11.69),0.012)
 
 func lobby_floor(x0: float, x1: float, z0: float, z1: float) -> void:
 	box(Vector3((x0+x1)/2,-0.08,(z0+z1)/2),Vector3(x1-x0,0.16,z1-z0),TILE,true)
