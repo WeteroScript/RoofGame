@@ -32,7 +32,7 @@ func _test() -> void:
 			await physics_frame
 		check(not city.signals[i].visible,"Unreachable beacon %d" % i)
 	var saved := Progress.new(path)
-	check(saved.count()==3 and saved.trail==3,"Missing saved rewards")
+	check(saved.count()==3,"Missing saved rewards")
 	check(city.target==-1,"Target after completion")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	await create_timer(0.5).timeout

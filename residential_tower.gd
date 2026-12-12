@@ -51,10 +51,23 @@ func build(expansion: RefCounted, at: Vector3, levels: int, number: int) -> void
 	lobby(number)
 	circulation(levels,number)
 	roof(height)
+	_terrace(height,number)
 
 func facade(height: float, brick_top: float, levels: int, number: int) -> void:
+	var trim: String = [FRAME,UPHOLSTERY,LIGHT][number%3]
 	for side in [-1,1]:
 		var z: float = side*(DEPTH/2+0.07)
+		# Projecting loggias flank the full height glazing on alternating wings.
+		for floor_index in range(2,levels):
+			var wing := -1.0 if (floor_index/4+number)%2==0 else 1.0
+			var x0 := wing*5.36
+			var y := floor_index*STOREY
+			box(Vector3(x0,y,z+side*0.91),Vector3(5.96,0.17,1.66),LIGHT)
+			box(Vector3(x0,y+0.55,z+side*1.68),Vector3(5.93,0.97,0.09),GLASS[number%4])
+			box(Vector3(x0,y+1.07,z+side*1.68),Vector3(6,0.08,0.14),trim)
+			box(Vector3(x0+wing*2.9,y+STOREY/2,z+side*0.95),Vector3(0.13,STOREY,1.61),trim)
+		box(Vector3(0,height+0.22,z),Vector3(WIDTH+0.65,0.27,0.84),trim)
+
 		# Two continuous glazed shafts are flanked by broad masonry piers.
 		for x in [-9.55,0.0,9.55]:
 			box(Vector3(x,(brick_top+LOBBY_HEIGHT)*0.5,z),Vector3(2.42,brick_top-LOBBY_HEIGHT,0.22),BRICK)
@@ -345,3 +358,17 @@ func door(at: Vector3, rooftop: bool, glazed := false) -> void:
 
 func box(offset: Vector3, size: Vector3, paint: String, solid := false, yaw := 0.0) -> void:
 	world._box(origin+offset,size,paint,solid,yaw)
+
+func _terrace(height: float, number: int) -> void:
+	var at := Vector3(0,height,6.35)
+	for side in [-1,1]:
+		var p := at+Vector3(side*3.85,0,0)
+		if number%2==0:
+			box(p+Vector3.UP*0.36,Vector3(3.45,0.72,1.34),UPHOLSTERY,true)
+			box(p+Vector3.UP*0.86,Vector3(3.21,0.54,1.23),"#5d774f")
+		else:
+			world._bench(origin+p,PI)
+			for dx in [-1.62,1.62]:
+				box(p+Vector3(dx,1.32,0),Vector3(0.13,2.64,0.13),FRAME,true)
+			for rib in 7:
+				box(p+Vector3(0,2.66,rib*0.38-1.14),Vector3(3.64,0.12,0.21),UPHOLSTERY)

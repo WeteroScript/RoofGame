@@ -68,7 +68,7 @@ func _ready() -> void:
 	panel.add_child(stack)
 	stack.add_theme_constant_override("separation",10)
 	UI.label(stack,"Огни города",32,UI.ICE)
-	UI.label(stack,"Поднимись на крышу и пройди сквозь маяк.\nНаграда — новый цвет следа в забеге.",18)
+	UI.label(stack,"Поднимись на крышу и пройди сквозь маяк.\nСобери все три огня города.",18)
 	for i in houses.size():
 		objectives.append(UI.button(stack,"",_choose.bind(i)))
 	UI.button(stack,"Продолжить",_resume,true)
@@ -88,7 +88,7 @@ func _choose(i: int) -> void:
 	_resume()
 
 func _pause() -> void:
-	if player._inventory_open or is_instance_valid(player._lock_game) or panel.visible:
+	if player._death_time>0 or player._inventory_open or is_instance_valid(player._lock_game) or panel.visible:
 		return
 	if is_instance_valid(player._touch_controls):
 		player._touch_controls.reset_controls()
@@ -117,7 +117,7 @@ func _exit_city() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_P]:
-		if player._inventory_open or is_instance_valid(player._lock_game):
+		if player._death_time>0 or player._inventory_open or is_instance_valid(player._lock_game):
 			return
 		if panel.visible:
 			_resume()
@@ -137,7 +137,7 @@ func _process(delta: float) -> void:
 	if refresh>0:
 		return
 	refresh = 0.10
-	pause_button.visible = not player._inventory_open and not is_instance_valid(player._lock_game)
+	pause_button.visible = player._death_time<=0 and not player._inventory_open and not is_instance_valid(player._lock_game)
 	banner.visible = pause_button.visible and not is_instance_valid(player.ride_train)
 	for i in houses.size():
 		var marker := signals[i]
@@ -149,10 +149,9 @@ func _process(delta: float) -> void:
 		if distance<1.6 and player.is_on_floor() and not is_instance_valid(player._ragdoll):
 			marker.hide()
 			profile.beacons |= 1<<i
-			profile.trail = i+1
 			profile.save()
 			Audio.play_ui(self,"success",-8)
-			route.text = "◆  Новый след — "+["Янтарь","Малина","Сирень"][i]
+			route.text = "◆  Маяк зажжён — "+["Янтарь","Малина","Сирень"][i]
 			route.add_theme_color_override("font_color",Color(Progress.COLORS[i+1]))
 			flash = 4
 			_next_target()

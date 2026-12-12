@@ -6,7 +6,8 @@ const MODEL_PATH := "res://sandbox_npc_animated.glb"
 var _visual_root := Node3D.new()
 var _anim: AnimationPlayer
 var _skeleton: Skeleton3D
-var _grip_target: Node3D
+var grip_mask := 0
+var grip_wall := false
 var _clips: Dictionary = {}
 var _active := ""
 var _grip: Node3D
@@ -84,7 +85,7 @@ func update_motion(delta: float, pace: float, running: bool, grounded: bool, cli
 		name = _action
 	elif not _held_item.is_empty() and _clips.has(name+"Hold"):
 		name += "Hold"
-	_held.visible = not climbing and not prone and not is_instance_valid(_grip_target) and not _held_item.is_empty()
+	_held.visible = not climbing and not prone and grip_mask==0 and not _held_item.is_empty()
 	if _anim != null:
 		if not _clips.has(name):
 			name = "Idle"
@@ -336,21 +337,25 @@ func equip_item(item: String) -> void:
 					_box(_held,Vector3(0,0,0.19),Vector3(0.012,0.012,0.07),metal)
 
 
-func set_grip_target(target: Node3D) -> void:
-	_grip_target = target
-
 func _process(_delta: float) -> void:
-	if not is_instance_valid(_grip_target) or not is_instance_valid(_skeleton):
+	if not grip_mask or not is_instance_valid(_skeleton):
 		return
-	var upper := _skeleton.find_bone("UpperArm_R")
-	var lower := _skeleton.find_bone("LowerArm_R")
-	var hand := _skeleton.find_bone("Hand_R")
+	for i in 2:
+		if grip_mask & (1<<i):
+			var x := -0.26 if i==0 else 0.26
+			var at := Vector3(x,1.64,-0.36) if grip_wall else Vector3(x,0.10,-0.93)
+			_solve_arm("_L" if i==0 else "_R",to_global(at))
+
+func _solve_arm(suffix: String, point: Vector3) -> void:
+	var upper := _skeleton.find_bone("UpperArm"+suffix)
+	var lower := _skeleton.find_bone("LowerArm"+suffix)
+	var hand := _skeleton.find_bone("Hand"+suffix)
 	if upper<0 or lower<0 or hand<0:
 		return
 	var a := _skeleton.get_bone_global_pose(upper)
 	var b := _skeleton.get_bone_global_pose(lower)
 	var c := _skeleton.get_bone_global_pose(hand)
-	var target := _skeleton.to_local(_grip_target.global_position)
+	var target := _skeleton.to_local(point)
 	var l1 := a.origin.distance_to(b.origin)
 	var l2 := b.origin.distance_to(c.origin)
 	if minf(l1,l2)<0.001:

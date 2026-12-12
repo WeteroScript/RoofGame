@@ -30,6 +30,21 @@ var _notice := ""
 var _notice_time := 0.0
 var _completed := false
 var _finish_time := 0.0
+const PUZZLES := {
+	"memory":["Эхо","Запомните четыре вспышки и повторите их по порядку"],
+	"pairs":["Двойники","Открывайте карточки и находите одинаковые пары"],
+	"pulse":["Ритм","Касайтесь поля, когда бегунок в зелёной зоне. Нужно 4 попадания"],
+	"grid":["Контур","Зажгите все клетки. Нажатие переключает клетку и её соседей по кресту"],
+	"order":["Порядок","Нажмите числа от 1 до 9 по возрастанию"]
+}
+var tiles: Array[int] = []
+var revealed: Array[int] = []
+var sequence: Array[int] = []
+var cooldown := 0.0
+var first := -1
+var second := -1
+var beat := 0.0
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -38,6 +53,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_notice = "Коснитесь игрового поля и ведите инструмент"
 	_notice_time = 3.0
+	if mode in PUZZLES:
+		_setup_puzzle()
 	queue_redraw()
 
 func _layout_scale() -> float:
@@ -65,6 +82,7 @@ func _input(event: InputEvent) -> void:
 				_finger = event.index
 				_pressed = true
 				_point = p
+				_tap(p)
 		elif not event.pressed and event.index == _finger:
 			_finger = -1
 			_pressed = false
@@ -81,6 +99,7 @@ func _input(event: InputEvent) -> void:
 				_pressed = event.pressed and FIELD.has_point(p)
 				if _pressed:
 					_point = p
+					_tap(p)
 			get_viewport().set_input_as_handled()
 		elif event is InputEventMouseMotion and _pressed:
 			_point = _local_point(event.position).clamp(FIELD.position,FIELD.end)
@@ -97,7 +116,7 @@ func _band() -> float:
 	return 0.52+sin(_clock*(0.68+0.12*stage))*0.16
 
 func _segment_duration() -> float:
-	return (3.6 if mode == "discs" else 2.4)+stage*0.6
+	return 1.8 if mode == "discs" else 1.1
 
 func _process(delta: float) -> void:
 	_clock += delta
@@ -109,8 +128,18 @@ func _process(delta: float) -> void:
 		queue_redraw()
 		return
 	_notice_time = maxf(0.0,_notice_time-delta)
+	if mode in PUZZLES:
+		cooldown = maxf(0.0,cooldown-delta)
+		if cooldown==0 and second>=0:
+			first = -1
+			second = -1
+		if mode=="pulse":
+			beat = fmod(beat+delta*(0.62+0.07*_index),2.0)
+		_check_completion()
+		queue_redraw()
+		return
 	var valid := false
-	var needed := 12.0+stage*3.0
+	var needed := 5.0
 	match mode:
 		"pressure":
 			_pressure = move_toward(_pressure,clampf((_point.x-FIELD.position.x)/FIELD.size.x,0,1) if _pressed else 0.0,delta*2.8)
@@ -127,7 +156,7 @@ func _process(delta: float) -> void:
 				_feedback()
 			_progress = (float(_index)+_segment/duration)/float(count)
 		"load":
-			needed = 14.0+stage*3.0
+			needed = 6.0
 			_pressure = move_toward(_pressure,clampf((FIELD.end.y-_point.y)/FIELD.size.y,0,1) if _pressed else 0.0,delta*2.2)
 			valid = _pressed and absf(_pressure-_band()) < 0.15
 			_heat = clampf(_heat+(delta*0.65 if _pressed and _pressure>_band()+0.20 else -delta*0.35),0.0,1.0)
@@ -141,14 +170,18 @@ func _process(delta: float) -> void:
 					Input.vibrate_handheld(90)
 		"scan":
 			valid = _pressed and _point.distance_to(_target()) < 62.0
-			needed = 14.0+stage*3.0
+			needed = 6.0
 	if mode not in ["points","discs"]:
 		_progress = clampf(_progress+(delta/needed if valid else -delta*0.025),0.0,1.0)
 		var milestone := floori(_progress*5.0)
 		if milestone > _last_sound:
 			_last_sound = milestone
 			_feedback()
-	if _progress >= 0.999:
+	_check_completion()
+	queue_redraw()
+
+func _check_completion() -> void:
+	if _progress >= 0.999 and not _completed:
 		_completed = true
 		_finish_time = 0.55
 		_pressed = false
@@ -184,14 +217,20 @@ func _draw() -> void:
 	draw_rect(Rect2(12,12,936,576),Color("#5b6b72"),false,2.0)
 	var names := {"pressure":"Навесной замок","points":"Кассетный замок","discs":"Дисковый замок","load":"Защитный модуль ЖК","scan":"Электронный модуль"}
 	var help := {"pressure":"Ведите инструмент влево и вправо, удерживая метку в зоне","points":"Удерживайте инструмент на подсвеченных игровых точках","discs":"Ведите инструмент за светящейся меткой по кругу","load":"Двигайте инструмент вверх и вниз, следите за нагрузкой","scan":"Ведите сканер за движущимся световым сигналом"}
+	if mode in PUZZLES:
+		names[mode] = PUZZLES[mode][0]
+		help[mode] = PUZZLES[mode][1]
 	if mode.is_empty():
 		return
 	_label_at(Vector2(0,49),str(names[mode])+"  ·  "+LockTools.label_for(tool),27)
 	_label_at(Vector2(0,83),"Этап %d/2  ·  %s" % [stage+1,help[mode]],17,Color("#d1dce0"))
 	draw_rect(FIELD,INK)
-	_draw_lock()
-	if _pressed:
-		_draw_tool(_point)
+	if mode in PUZZLES:
+		_draw_puzzle()
+	else:
+		_draw_lock()
+		if _pressed:
+			_draw_tool(_point)
 	_bar(Rect2(190,451,580,16),_progress,GREEN)
 	_label_at(Vector2(0,493),"Прогресс: %d %%" % int(_progress*100),20,GREEN)
 	if _notice_time>0.0:
@@ -266,3 +305,117 @@ func _draw_tool(p: Vector2) -> void:
 		draw_line(p,base,tint,11,true)
 		draw_line(base,base+Vector2(36,28),handle,24,true)
 		draw_circle(p,6,AMBER)
+
+func _setup_puzzle() -> void:
+	_notice_time = 0.0
+	match mode:
+		"memory":
+			tiles = [1,2,3,4,5,6]
+			for i in 4:
+				sequence.append(randi_range(0,5))
+			cooldown = 3.2
+		"pairs":
+			tiles = [1,2,3,4,1,2,3,4]
+			tiles.shuffle()
+		"grid":
+			tiles = [1,1,1,1,1,1,1,1,1]
+			var choices := range(9)
+			choices.shuffle()
+			for i in 4:
+				_flip(choices[i])
+		"order":
+			tiles = [1,2,3,4,5,6,7,8,9]
+			tiles.shuffle()
+
+func _flip(cell: int) -> void:
+	for i in 9:
+		if absi(cell%3-i%3)+absi(cell/3-i/3)<=1:
+			tiles[i] ^= 1
+
+func _tile_rect(i: int) -> Rect2:
+	var cols := 4 if mode=="pairs" else 3
+	var rows := tiles.size()/cols
+	var step := Vector2(554.0/cols,266.0/rows)
+	return Rect2(Vector2(203,149)+Vector2(i%cols,i/cols)*step,step).grow(-5)
+
+func _wrong(message: String) -> void:
+	_notice = message
+	_notice_time = 0.75
+	GameAudio.play_ui(self,"error",-16)
+
+func _tap(p: Vector2) -> void:
+	if mode not in PUZZLES or cooldown>0 or _completed or _progress>=1:
+		return
+	if mode=="pulse":
+		var center: float = [0.35,0.68,0.25,0.58][_index]
+		if absf(1.0-absf(beat-1.0)-center)<=0.095:
+			_index += 1
+			_progress = _index/4.0
+			_feedback()
+		else:
+			_wrong("Мимо — дождитесь следующего прохода")
+		cooldown = 0.20
+		return
+	for i in tiles.size():
+		if not _tile_rect(i).has_point(p) or i in revealed:
+			continue
+		match mode:
+			"memory":
+				if sequence[_index]!=i:
+					_index = 0
+					_progress = 0
+					cooldown = 3.2
+					_wrong("Посмотрите последовательность ещё раз")
+					return
+				_index += 1
+				_progress = _index/4.0
+			"pairs":
+				if first==i:
+					return
+				if first<0:
+					first = i
+				elif tiles[first]==tiles[i]:
+					revealed.append_array([first,i])
+					first = -1
+					_progress = revealed.size()/8.0
+				else:
+					second = i
+					cooldown = 0.65
+			"grid":
+				_flip(i)
+				_progress = tiles.count(1)/9.0
+			"order":
+				if tiles[i]!=_index+1:
+					_wrong("Следующее число — %d" % (_index+1))
+					return
+				revealed.append(i)
+				_index += 1
+				_progress = _index/9.0
+		_feedback()
+		return
+
+func _draw_puzzle() -> void:
+	if mode=="pulse":
+		var center: float = [0.35,0.68,0.25,0.58][mini(3,_index)]
+		draw_rect(Rect2(230,260,500,40),Color("#354b60"))
+		draw_rect(Rect2(230+500*(center-0.095),260,95,40),GREEN)
+		var x := 230+500*(1.0-absf(beat-1.0))
+		draw_rect(Rect2(x-4,237,8,86),Color.WHITE)
+		_label_at(Vector2(0,372),"%d / 4" % _index,26,AMBER)
+		return
+	for i in tiles.size():
+		var rect := _tile_rect(i)
+		var active := i in revealed
+		var text := str(tiles[i])
+		if mode=="memory" and cooldown>0:
+			var t := 3.2-cooldown
+			active = sequence[mini(floori(t/0.8),3)]==i and fmod(t,0.8)<0.56
+		if mode=="grid":
+			active = tiles[i]==1
+			text = "+" if active else "–"
+		if mode=="pairs" and not active and i!=first and i!=second:
+			text = "?"
+		draw_rect(rect,GREEN if active else Color("#375064"))
+		draw_string(ThemeDB.fallback_font,rect.position+Vector2(0,rect.size.y/2+10),text,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,30,INK if active else Color.WHITE)
+	if mode=="memory" and not _completed:
+		_label_at(Vector2(0,127),"Смотрите…" if cooldown>0 else "Ваш ход",18,AMBER)

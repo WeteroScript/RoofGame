@@ -3,7 +3,7 @@ extends Control
 const UI = preload("res://roof_ui.gd")
 const Progress = preload("res://progress.gd")
 var profile := Progress.new()
-var trail_button: Button
+var loader: CanvasLayer
 var column := VBoxContainer.new()
 var loading := false
 
@@ -16,13 +16,11 @@ func _ready() -> void:
 	var line := Control.new()
 	line.custom_minimum_size.y = 18
 	column.add_child(line)
-	var race := UI.button(column,"Ночной забег    ›    %d очк." % profile.best,_open.bind("night_run"),true)
-	UI.button(column,"Свободный город    •    %d/3 маяков" % profile.count(),_open.bind("world"))
-	trail_button = UI.button(column,"",_next_color)
-	_show_color()
-	UI.label(column,"Цвета следа открываются на крышах города",16,Color("#b9c9e6"))
+	var play := UI.button(column,"ИГРАТЬ",_open,true)
+	UI.label(column,"Маяки на крышах   •   %d из 3" % profile.count(),19)
+	UI.label(column,"За рекой — Верфи и Садовый квартал",16,Color("#b9c9e6"))
 	UI.button(column,"Выход",get_tree().quit)
-	race.grab_focus()
+	play.grab_focus()
 	resized.connect(_layout)
 	_layout()
 
@@ -33,33 +31,15 @@ func _layout() -> void:
 	column.size = Vector2(410,450)
 	queue_redraw()
 
-func _show_color() -> void:
-	trail_button.text = "След    •    "+["Бирюза","Янтарь","Малина","Сирень"][profile.trail]+"    ↻"
-	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		trail_button.add_theme_color_override(state,Color(Progress.COLORS[profile.trail]))
-
-func _next_color() -> void:
-	if profile.beacons == 0:
-		trail_button.text = "Сначала найди маяк на крыше"
-		return
-	for i in range(1,5):
-		var next := (profile.trail+i)%4
-		if profile.unlocked(next):
-			profile.trail = next
-			profile.save()
-			_show_color()
-			return
-
-func _open(scene: String) -> void:
+func _open() -> void:
 	if loading:
 		return
 	loading = true
 	column.hide()
-	var hint := UI.label(self,"Загружаем город…" if scene=="world" else "Готовим трассу…",28)
-	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	get_tree().change_scene_to_file("res://"+scene+".tscn")
+	loader = preload("res://loading.gd").new()
+	add_child(loader)
+	await loader.begin()
+	queue_free()
 
 # Draw the skyline only on resize. The menu needs no loaded 3D world.
 func _draw() -> void:

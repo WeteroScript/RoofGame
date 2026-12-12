@@ -42,9 +42,13 @@ func build(expansion: RefCounted) -> void:
 	world._materials[SEAT] = Materials.surface("fabric",Color(SEAT))
 	world._materials[OFFICE_FLOOR] = Materials.surface("fabric",Color(OFFICE_FLOOR))
 	world._materials["#fff0c4"] = Materials.surface("light",Color("#fff0c4"))
+	if world.staged: await world.progress.call(58,"Деловой центр   1 / 4")
 	tower(WEST_AT,WEST_ROOF,62,"РУБЕЖ","#3d708b",1,1,BRIDGE_TOWER_SCALE)
+	if world.staged: await world.progress.call(60,"Деловой центр   2 / 4")
 	tower(SPIRAL_AT,SPIRAL_ROOF,52,"СПИРАЛЬ","#408587",-1,3,BRIDGE_TOWER_SCALE)
+	if world.staged: await world.progress.call(62,"Деловой центр   3 / 4")
 	tower(Vector3(230,0,151),374.0-3.53,97,"ПАНОРАМА","#31556d",0,2,2.85)
+	if world.staged: await world.progress.call(64,"Деловой центр   4 / 4")
 	tower(Vector3(162,0,151),354.3-2.86,85,"ГОРИЗОНТ","#557786",0,0,2.65)
 
 func tower(at: Vector3, height: float, levels: int, title: String, tint: String, bridge_side: int, profile: int, scale_xz: float) -> void:
@@ -85,7 +89,16 @@ func tower(at: Vector3, height: float, levels: int, title: String, tint: String,
 			part(axes*Vector3(side*(upper_width/2+0.03),deck+0.12,0),Vector3(0.14,0.24,upper_depth-0.10),DARK,false,yaw)
 		var mullions := BRASS if profile == 1 else METAL
 		for side in [-1,1]:
-			for bay in range(1,8):
+			# Express the twist and setbacks with deep edge fins and lit spandrels.
+			var accent := BRASS if profile==1 else ("#fff0c4" if profile==3 else METAL)
+			var corner := axes*Vector3(side*(upper_width/2+0.08),deck+storey*0.5,side*(upper_depth/2+0.08))
+			part(corner,Vector3(0.26,storey,0.26),accent,false,yaw)
+			if level%6==profile:
+				part(axes*Vector3(0,deck+0.55,side*(upper_depth/2+0.14)),Vector3(upper_width,0.18,0.17),"#fff0c4",false,yaw)
+			if level%3==0:
+				var lit_x: float =  ((level*7+profile)%6-2.5)*upper_width/8
+				part(axes*Vector3(lit_x,deck+storey*0.57,side*(upper_depth/2+0.055)),Vector3(upper_width/8-0.18,storey*0.56,0.024),"#ffe4b2",false,yaw)
+			for bay in range(1,8,2):
 				var x := (bay/8.0-0.5)*upper_width
 				var z := (bay/8.0-0.5)*upper_depth
 				part(axes*Vector3(x,deck+storey*0.52,side*(upper_depth/2+0.035)),Vector3(0.067,storey-0.29,0.06),mullions,false,yaw)
@@ -252,6 +265,27 @@ func roof(height: float, bridge_side: int, profile: int, top_floor: float) -> vo
 	for span in [Vector2(-7.5,-3.8),Vector2(-0.3,7.5)]:
 		part(Vector3(-2.7,height-0.13,(span.x+span.y)/2),Vector3(1.10,0.26,span.y-span.x),MEMBRANE,true)
 	stair_headhouse(top_floor,height)
+	# Distinct skyline crowns; keep the bridge approach and stairs free.
+	if profile == 2:
+		for i in 3:
+			var mast := place(Vector3(0.65+i*0.44,height+2.7,-4.4))
+			var rise := 22.0-i*5.0
+			world._pole(mast+Vector3.UP*rise/2,rise,0.2,METAL)
+			world._box(mast+Vector3.UP*rise,Vector3(0.55,0.55,0.55),"#fff0c4")
+	elif profile == 1:
+		for rib in range(-4,5):
+			var rise: float = 6.0+rib*0.85
+			part(Vector3(rib*0.95,height+rise/2,-6.84),Vector3(0.14,rise,0.18),BRASS,true)
+			part(Vector3(rib*0.95,height+rise,-6.84),Vector3(0.15,0.22,0.2),"#fff0c4")
+	elif profile == 3:
+		for i in 12:
+			var a := i*TAU/12.0
+			part(Vector3(0.8+1.8*cos(a),height+3.35,-4.4+1.8*sin(a)),Vector3(0.13,0.45,0.98),"#fff0c4",false,-a)
+	else:
+		for i in [-1,1]:
+			part(Vector3(i*2.0,height+0.38,5.9),Vector3(2.4,0.76,0.94),STONE,true)
+			part(Vector3(i*2.0,height+0.94,5.9),Vector3(2.26,0.58,0.83),"#5d774f")
+			world._bench(place(Vector3(i*2.0,height,4.35)),0.0)
 	for side in [-1,1]:
 		part(Vector3(0,height+0.32,side*7.35),Vector3(15.72,0.64,0.14),SERVICE)
 		part(Vector3(0,height+0.96,side*7.35),Vector3(15.72,0.64,0.07),WINDOW)

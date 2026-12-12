@@ -45,8 +45,8 @@ func set_action_available(available: bool) -> void:
         queue_redraw()
 
 
-func _hold_center() -> Vector2:
-    return Vector2(size.x - 101 * _scale(), size.y - 379 * _scale())
+func _hand_center(index: int) -> Vector2:
+    return Vector2(size.x - (234-index*125)*_scale(),size.y-371*_scale())
 
 
 func set_hold_available(available: bool) -> void:
@@ -85,9 +85,12 @@ func _input(event: InputEvent) -> void:
 
 func _touch_down(index: int, point: Vector2) -> void:
     var s := _scale()
-    if hold_available and point.distance_to(_hold_center()) < 64.0 * s:
-        player.call("press_hold")
-    elif point.distance_to(_crawl_center()) < 49.0*s:
+    if hold_available:
+        for i in 2:
+            if point.distance_to(_hand_center(i)) < 57.0*s:
+                player.call("press_hand",i)
+                return
+    if point.distance_to(_crawl_center()) < 49.0*s:
         player.call("toggle_crawl")
     elif point.distance_to(_run_center()) < 43.0 * s:
         running = not running
@@ -147,11 +150,12 @@ func _draw() -> void:
     draw_line(jump + Vector2(0, -21) * s, jump + Vector2(18, -3) * s, white, 6 * s, true)
 
     if hold_available:
-        var grip := _hold_center()
-        var holding: bool = player.get("_holding")
-        draw_circle(grip, 63.0*s, Color("#42775f") if holding else Color(0.42,0.28,0.18,0.83))
-        draw_arc(grip,63.0*s,0,TAU,48,Color(1,1,1,0.6),2.0*s,true)
-        draw_string(ThemeDB.fallback_font,grip+Vector2(-61,5)*s,"ОТПУСТИТЬ" if holding else "ДЕРЖАТЬСЯ",HORIZONTAL_ALIGNMENT_CENTER,122*s,int(16*s),white)
+        for i in 2:
+            var grip := _hand_center(i)
+            var held: bool = (int(player.get("hands")) & (1<<i)) != 0
+            draw_circle(grip,55*s,Color("#20765e") if held else Color("#172a3ce0"))
+            draw_arc(grip,55*s,0,TAU,36,Color("#56f6df") if held else white,2*s,true)
+            draw_string(ThemeDB.fallback_font,grip+Vector2(-54,5)*s,"%d РУКА" % (i+1),HORIZONTAL_ALIGNMENT_CENTER,108*s,int(18*s),white)
 
     # Only show the interaction button when the center ray hits something usable.
     if action_available:

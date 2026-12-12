@@ -22,23 +22,37 @@ var _materials := {}
 var _obstacles := StaticBody3D.new()
 
 
+var staged := false
+var progress: Callable
+
 func _ready() -> void:
+	if not staged:
+		build_city()
+
+func build_city() -> void:
 	_rng.seed = 198609
 	_obstacles.name = "CourtyardCollision"
 	add_child(_obstacles)
 	_daylight()
+	if staged: await progress.call(44,"Дворы и освещение")
 	_terrain()
 	_playground()
 	_street_furniture()
 	_plantings()
 	_surroundings()
-	preload("res://city_expansion.gd").new().build(self)
+	var expansion := preload("res://city_expansion.gd").new()
+	await expansion.build(self)
+	if staged: await progress.call(77,"Панельные дома")
 	_add_house(9, Vector3(-36, 0, 0), PI / 2)
 	_add_house(12, Vector3(0, 0, -30), 0)
 	_add_house(16, Vector3(36, 0, 0), -PI / 2)
+	if staged: await progress.call(81,"Улицы и тротуары")
 	_flush_surfaces()
+	if staged: await progress.call(85,"Фасады и материалы")
 	_flush_geometry()
+	if staged: await progress.call(90,"Поезд и железная дорога")
 	Railway.new().build(self,game_clock)
+	if staged: await progress.call(96,"Персонаж и управление")
 	var player := Player.new()
 	player.name = "Player"
 	player.position = Vector3(0, 0.12, 33)
@@ -318,7 +332,7 @@ func _subtract_surface(rect: Rect2, mask: Rect2) -> Array[Rect2]:
 
 func _terrain() -> void:
 	_box(Vector3(75,-0.28,22),Vector3(555,0.5,372),"#85815f",true)
-	_box(Vector3(75,-0.28,277),Vector3(555,0.5,50),"#85815f",true)
+	_box(Vector3(75,-0.28,342),Vector3(555,0.5,180),"#85815f",true)
 	_surface(Vector3(0,0,-1),Vector2(111,101),"#848580",Surface.PAVEMENT)
 	# Worn light curbs enclose the lawns, with gaps between islands for footpaths.
 	for side in [-1, 1]:
@@ -333,11 +347,11 @@ func _terrain() -> void:
 	for z in range(38, 45, 1):
 		_box(Vector3(0, 0.017, z), Vector3(3.8, 0.022, 0.42), "#d5cdb2")
 	# Outer boundaries leave the whole expanded map connected.
-	for z in [-153, 292]:
+	for z in [-153, 422]:
 		_fence(Vector3(-164,0,z),Vector3(316,0,z))
-	_fence(Vector3(316,0,-153),Vector3(316,0,292))
+	_fence(Vector3(316,0,-153),Vector3(316,0,422))
 	_fence(Vector3(-164,0,-153),Vector3(-164,0,103))
-	_fence(Vector3(-164,0,213),Vector3(-164,0,292))
+	_fence(Vector3(-164,0,213),Vector3(-164,0,422))
 
 
 func _lawn(center: Vector2, size: Vector2) -> void:

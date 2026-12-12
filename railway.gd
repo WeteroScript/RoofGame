@@ -4,23 +4,33 @@ const Gate = preload("res://station_gate.gd")
 const Materials = preload("res://surface_materials.gd")
 
 func build(world: Node3D, clock: Node) -> void:
+	var dial := preload("res://station_clock.gd").new()
+	dial.clock = clock
+	dial.position = Vector3(-51,5.68,119.04)
+	dial.rotation.y = PI
+	world.add_child(dial)
+	world.add_child(preload("res://station_people.gd").new())
 	# Entrance gates on the existing concourse, clear of the terminal walls.
-	for i in 4:
-		var x := -54.4+i*2.15
+	for i in 6:
+		var x := -51.0+(i-2.5)*1.8
 		world._box(Vector3(x,0.65,144),Vector3(0.65,1.30,1.10),"#86989b",true)
 		world._box(Vector3(x,1.31,143.80),Vector3(0.38,0.04,0.38),"#243740")
+		if i==5:
+			break
 		var gate := Gate.new()
 		gate.position = Vector3(x+0.33,0,144)
 		world.add_child(gate)
 	# Fixed barriers between the lanes and the sides of the concourse.
-	for x in [-57.15,-46.25]:
+	for x in [-58.25,-43.75]:
 		world._box(Vector3(x,0.60,144),Vector3(4.85,1.20,0.12),"#34576a",true)
-	world._box(Vector3(-51,3.55,147.2),Vector3(5.8,1.65,0.20),"#243740")
+	for x in [-55.2,-46.8]:
+		world._box(Vector3(x,2.1,147.2),Vector3(0.18,4.2,0.20),"#36434a",true)
+	world._box(Vector3(-51,3.55,147.2),Vector3(8.35,1.65,0.20),"#243740")
 	var board := Label3D.new()
 	board.position = Vector3(-51,3.55,147.08)
 	board.rotation.y = PI
 	board.font_size = 54
-	board.pixel_size = 0.008
+	board.pixel_size = 0.0065
 	board.modulate = Color("#ffd487")
 	board.outline_size = 3
 	world.add_child(board)
@@ -76,4 +86,10 @@ func build(world: Node3D, clock: Node) -> void:
 	train.name = "Sapsan"
 	train.clock = clock
 	train.board = board
+	var hall_board := board.duplicate() as Label3D
+	hall_board.position = Vector3(-51,6.1,132.88)
+	world._box(Vector3(-51,6.1,133.0),Vector3(8.35,1.65,0.20),"#243740")
+	world._flush_geometry()
+	world.add_child(hall_board)
+	train.hall_board = hall_board
 	world.add_child(train)

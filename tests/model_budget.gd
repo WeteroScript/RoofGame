@@ -12,7 +12,11 @@ func _measure() -> void:
 		root.add_child(node)
 		var triangles := 0
 		var batches := 0
-		for child in node.get_children():
+		var meshes := node.get_children()
+		if model=="sapsan.gd":
+			for bank in node._doors:
+				meshes.append_array(bank.get_children())
+		for child in meshes:
 			if child is MultiMeshInstance3D:
 				triangles += child.multimesh.mesh.get_faces().size()/3 * child.multimesh.instance_count
 				batches += 1

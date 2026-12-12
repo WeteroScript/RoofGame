@@ -24,6 +24,8 @@ func _run() -> void:
 		return
 	check(clock.format_time(420.0)=="07:00","Clock formatting")
 	check(clock.format_time(1440.0)=="00:00","Midnight wrap")
+	check(train._doors.size()==2 and train._opening==1.0,"Doors open on arrival")
+	check(train.hall_board.text==train.board.text and not train.board.text.is_empty(),"Station boards synchronized")
 	check(train.stopped and is_equal_approx(train.global_position.x,-51.0),"Train must start at station")
 	check(player.has_item("rope"),"Rope must be granted at spawn")
 	clock.minutes = train.departure
@@ -40,7 +42,12 @@ func _run() -> void:
 	player._aim_sight()
 	player._sight.force_raycast_update()
 	var start: Vector3 = player.global_position
-	player.train_interact(train)
+	player.press_hand(0)
+	player._update_grip_input(true)
+	check(player.hands==1,"First hand grabs wall")
+	player.press_hand(1)
+	player._update_surface_climb(0.016)
+	check(player.hands==3,"Both hands on wall")
 	check(player._surface_climb==train,"Manual game surface interaction begins")
 	check(player.global_position.distance_to(start)<0.02,"Interaction must not teleport")
 	if failed:
@@ -85,38 +92,52 @@ func _run() -> void:
 		return
 	clock.minutes = train.departure
 	train._physics_process(0.1)
+	check(train._opening==0.0,"Doors closed for departure")
 	check(not train.stopped and train.speed>0.0,"Scheduled departure with rider must start movement")
 	for i in 12:
 		await physics_frame
 	check(player.ride_train==train,"Moving platform retains actual rider")
 	player._update_ride(0.1)
 	check(player._ride_panel.visible,"Moving ride must show speed and load")
+	check(train.TOP_SPEED*3.6>=220 and train.ACCEL*absf(train.END_X-train.STATION_X)>train.TOP_SPEED*train.TOP_SPEED,"Route reaches the arcade speed threshold")
+	for kmh in [0.0,99.9,100.0,149.9,150.0,199.9,200.0,230.0]:
+		check(player.wind_load(kmh,false,true,0)==0,"Connector always sheltered")
+		check(player.wind_load(kmh,false,false,3)==0 and player.wind_load(kmh,true,false,3)==0,"Both hands")
+		check((player.wind_load(kmh,false,false,0)>90)==(kmh>=100),"Standing threshold")
+		check((player.wind_load(kmh,true,false,1)>0)==(kmh>=200),"Prone threshold")
 	train.speed = train.TOP_SPEED
-	player._ride_gust = 0.0
-	player._ride_gust_target = 0.0
-	player._ride_gust_timer = 5.0
-	player._ride_load = 60.0
-	# Test-only fixture: place the avatar within the fictional arcade prop range.
-	var grip: Node3D = train.game_grips[0]
-	player.global_position = grip.global_position+Vector3(0,-0.48,-0.65)
-	player._update_camera()
-	player._camera.look_at(grip.global_position,Vector3.UP)
-	player.press_hold()
+	player.global_position = train.to_global(Vector3(0,3.61,0.65))
+	player._camera.rotation.x = -1.30
+	player._aim_sight()
+	player._sight.force_raycast_update()
 	player._update_grip_input(true)
-	check(player._holding,"Single tap attaches to fictional grip")
+	check(is_instance_valid(train.preview) and train.preview.visible,"Green joint preview")
 	player._update_ride(0.1)
-	check(player._holding,"Grip remains latched without button input")
-	player.press_hold()
+	check(player._ride_load==0,"Physical joint shielding")
+	player.press_hand(1)
 	player._update_grip_input(true)
-	check(not player._holding,"Second tap releases grip")
-	check(player._arcade_load(80.0,true,false)<80.0 and player._arcade_load(80.0,true,false)>40.0,"Cover gives moderate bonus")
-	check(player._arcade_load(80.0,false,true)<player._arcade_load(80.0,true,false),"Prone gives stronger arcade bonus")
-	train.speed = train.TOP_SPEED
-	player._ride_gust = 36.0
-	player._ride_gust_target = 36.0
-	player._ride_gust_timer = 5.0
-	player._ride_load = 100.0
-	player._fatigue = 0.34
+	check(player.hands==2 and player._joint==1,"Right hand locks joint pose")
+	player.press_hand(0)
+	player._update_grip_input(true)
+	check(player.hands==3 and player._avatar.grip_mask==3,"Two hand pose")
+	player.global_position = train.to_global(Vector3(5,3.61,0.3))
+	player._update_ride(0.1)
+	check(player._ride_load==0,"Both hands at speed")
+	player.press_hand(1)
+	player._update_grip_input(true)
+	check(player.hands==1,"Independent hand release")
+	player.press_hand(0)
+	player._update_grip_input(true)
+	check(player.hands==0,"Final release")
+	player._set_crawling(false)
+	player._fatigue = 0.69
+	player._update_ride(0.02)
+	check(player._death_time>0 and player.ride_train==null,"Fast fall causes death")
+	player._respawn()
+	check(player.global_position.is_equal_approx(player._spawn.origin),"Death respawn")
+	train.speed = 120.0/3.6
+	player.ride_train = train
+	player._fatigue = 0.69
 	player._update_ride(0.02)
 	check(player.ride_train==null and not player._ride_panel.visible,"Overload must end the ride and hide HUD")
 	check(is_instance_valid(player._ragdoll),"Overload must create physical ragdoll")

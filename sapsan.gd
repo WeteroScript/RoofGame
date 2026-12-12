@@ -6,10 +6,11 @@ const GameAudio = preload("res://game_audio.gd")
 const LENGTH := 96.0
 const STATION_X := -51.0
 const END_X := -2350.0
-const TOP_SPEED := 44.0
-const ACCEL := 1.5
+const TOP_SPEED := 230.0/3.6
+const ACCEL := 2.1
 var speed := 0.0
 var clock: Node
+var hall_board: Label3D
 var departure := 540.0
 var board: Label3D
 var direction := -1.0
@@ -18,7 +19,11 @@ var waiting_for_player := false
 var _motor: AudioStreamPlayer3D
 var _board_timer := 0.0
 var _batch := {}
-var game_grips: Array[Node3D] = []
+const JOINTS := [-24.0,0.0,24.0]
+const JOINT_HALF := 1.0
+var _doors: Array[Node3D] = []
+var _opening := 1.0
+var preview: Node3D
 
 func _ready() -> void:
 	add_to_group("sapsan")
@@ -35,8 +40,14 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(clock):
 		return
+	var desired := 1.0 if stopped and departure-clock.minutes>0.85 else 0.0
+	if _opening != desired:
+		_opening = move_toward(_opening,desired,delta*1.6)
+		_slide_doors()
 	if stopped and clock.minutes >= departure:
 		if has_rider():
+			_opening = 0.0
+			_slide_doors()
 			stopped = false
 			waiting_for_player = false
 			GameAudio.play_at(self,"arrival",-7.0)
@@ -73,6 +84,8 @@ func _update_board() -> void:
 	var status := ("Ожидание игрока" if waiting_for_player else "Посадка открыта") if here else ("В пути" if not stopped else "На конечной")
 	var when: String = clock.format_time(departure) if here else "—"
 	board.text = "САПСАН  •  ПУТЬ 1\nОтправление  "+when+"\n"+status
+	if is_instance_valid(hall_board):
+		hall_board.text = board.text
 
 func _box(at: Vector3, size: Vector3, tint: String, kind := "painted", solid := false) -> void:
 	var key := kind+":"+tint
@@ -94,7 +107,7 @@ func _collision(at: Vector3, size: Vector3) -> void:
 # Each profile stores distance, half width, sill and roof height.
 func _cab_mesh() -> ArrayMesh:
 	var sections := [
-		Vector4(47.55,1.50,0.43,3.59), Vector4(48.22,1.47,0.43,3.46),
+		Vector4(46.97,1.50,0.43,3.59), Vector4(48.22,1.47,0.43,3.46),
 		Vector4(49.18,1.33,0.48,2.88), Vector4(49.94,1.14,0.58,2.17),
 		Vector4(50.58,0.87,0.77,1.86), Vector4(50.84,0.61,1.01,1.59)
 	]
@@ -143,31 +156,51 @@ func _cab_mesh() -> ArrayMesh:
 
 func _build() -> void:
 	var wheels: Array[Transform3D] = []
+	var grilles: Array[Transform3D] = []
+	var mullions: Array[Transform3D] = []
 	for car in 4:
 		var x := (car-1.5)*24.0
-		_box(Vector3(x,1.9,0),Vector3(23.2,2.95,3.0),"#d0d5d8","painted",true)
-		_box(Vector3(x,3.48,0),Vector3(23.1,0.24,2.86),"#b9c3c8","metal",true)
-		_box(Vector3(x,0.50,0),Vector3(22.7,0.55,2.76),"#343e47","metal")
+		_box(Vector3(x,1.9,0),Vector3(22.0,2.95,3.0),"#d0d5d8","painted",true)
+		_box(Vector3(x,3.48,0),Vector3(22.0,0.24,2.86),"#b9c3c8","metal",true)
+		_box(Vector3(x,0.50,0),Vector3(21.86,0.55,2.76),"#343e47","metal")
 		for side in [-1,1]:
-			_box(Vector3(x,1.05,side*1.515),Vector3(22.9,0.30,0.045),"#c74346")
-			_box(Vector3(x,2.56,side*1.515),Vector3(22.9,0.85,0.045),"#36576b","glass")
+			_box(Vector3(x,1.05,side*1.515),Vector3(21.98,0.30,0.045),"#c74346")
+			_box(Vector3(x,2.56,side*1.515),Vector3(21.98,0.85,0.045),"#36576b","glass")
 			for bay in range(-5,6):
-				_box(Vector3(x+bay*1.74,2.56,side*1.545),Vector3(0.10,0.89,0.025),"#d0d5d8")
-			for door_x in [-10.2,10.2]:
-				_box(Vector3(x+door_x,1.83,side*1.55),Vector3(1.05,2.24,0.045),"#a7b3b9","metal")
-				_box(Vector3(x+door_x,2.45,side*1.58),Vector3(0.70,0.71,0.025),"#36576b","glass")
-				_box(Vector3(x+door_x,0.87,side*1.58),Vector3(1.05,0.12,0.025),"#c74346")
-			_box(Vector3(x,3.14,side*1.51),Vector3(23.1,0.085,0.03),"#c74346")
+				var frame := Basis(Vector3.UP,PI if side<0 else 0.0)*Basis.from_scale(Vector3(0.10,0.89,1))
+				mullions.append(Transform3D(frame,Vector3(x+bay*1.74,2.56,side*1.55)))
+			for door_x in [-9.58,9.58]:
+				var dx: float = x+door_x
+				_box(Vector3(dx,1.85,side*1.55),Vector3(1.48,2.42,0.045),"#303940","rubber")
+				_box(Vector3(dx,1.24,side*1.577),Vector3(1.25,0.04,0.008),"#778b91","metal")
+				_box(Vector3(dx,0.70,side*1.59),Vector3(1.50,0.065,0.13),"#b9c3c8","metal")
+				_box(Vector3(dx,2.99,side*1.58),Vector3(1.24,0.045,0.04),"#fff0c4","light")
+			_box(Vector3(x,3.49,side*1.35),Vector3(21.82,0.22,0.23),"#d0d5d8")
+			_box(Vector3(x,3.605,side*1.12),Vector3(21.84,0.018,0.08),"#343e47","metal")
+			_box(Vector3(x,3.14,side*1.51),Vector3(21.98,0.085,0.03),"#c74346")
 			for bogie in [-7.8,7.8]:
 				for axle in [-0.75,0.75]:
 					wheels.append(Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3(x+bogie+axle,0.40,side*1.30)))
+		for vent in [-6,0,6]:
+			_box(Vector3(x+vent,3.625,0),Vector3(2.6,0.05,1.36),"#778b91","metal")
+			for rib in range(-3,4):
+				var slat := Basis(Vector3.RIGHT,-PI/2)*Basis.from_scale(Vector3(0.13,1.21,1))
+				grilles.append(Transform3D(slat,Vector3(x+vent+rib*0.32,3.657,0)))
 		if car<3:
-			_box(Vector3(x+12,1.9,0),Vector3(0.82,2.64,2.72),"#303940","rubber",true)
-			# Fictional broad game deck over the stylized connector.
-			_box(Vector3(x+12,3.48,0),Vector3(1.7,0.24,2.86),"#778b91","metal",true)
-			_game_fixture(Vector3(x+12,3.60,0))
-		for offset in [-5.0,5.0]:
-			_game_fixture(Vector3(x+offset,3.60,0))
+			_box(Vector3(x+12,1.94,0),Vector3(2,2.87,2.62),"#303940","rubber",true)
+			for rib in range(-4,5):
+				_box(Vector3(x+12+rib*0.21,1.94,0),Vector3(0.103,2.91,2.76),"#343e47","metal")
+			_box(Vector3(x+12,3.48,0),Vector3(2,0.24,2.86),"#778b91","metal",true)
+			for side in [-1,1]:
+				_box(Vector3(x+12+side*0.86,3.613,0),Vector3(0.065,0.025,2.62),"#4cb6ae","light")
+				_box(Vector3(x+12,3.68,side*1.27),Vector3(1.55,0.14,0.14),"#343e47","metal")
+	var louver := QuadMesh.new()
+	louver.material = Materials.surface("metal",Color("#343e47"),false)
+	_instances(louver,grilles)
+	var frame_mesh := QuadMesh.new()
+	frame_mesh.material = Materials.surface("painted",Color("#d0d5d8"),false)
+	_instances(frame_mesh,mullions)
+	_door_panels()
 	var wheel := CylinderMesh.new()
 	wheel.radial_segments = 10
 	wheel.rings = 0
@@ -203,7 +236,7 @@ func _build() -> void:
 		add_child(sign)
 
 
-func _instances(mesh: Mesh, poses: Array) -> void:
+func _instances(mesh: Mesh, poses: Array, parent: Node3D = self) -> void:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh
@@ -212,7 +245,7 @@ func _instances(mesh: Mesh, poses: Array) -> void:
 		multi.set_instance_transform(i,poses[i])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = multi
-	add_child(node)
+	parent.add_child(node)
 
 func has_rider() -> bool:
 	for player in get_tree().get_nodes_in_group("player"):
@@ -227,27 +260,67 @@ func interact(player: Node3D) -> void:
 	player.call("train_interact",self)
 
 
-func _game_fixture(at: Vector3) -> void:
-	# Deliberately invented teal arcade props, not actual train equipment.
-	_box(at+Vector3(0,0.24,0),Vector3(0.55,0.48,0.36),"#38666b","painted",true)
-	_box(at+Vector3(0,0.48,0),Vector3(0.70,0.10,0.46),"#4cb6ae","light")
-	for side in [-1,1]:
-		var grip := Marker3D.new()
-		grip.position = at+Vector3(side*0.38,0.49,0)
-		add_child(grip)
-		game_grips.append(grip)
+# Bank the two sliding leaves separately. Eight vestibules share four draws.
+func _door_panels() -> void:
+	for direction in [-1,1]:
+		var leaf := Node3D.new()
+		add_child(leaf)
+		_doors.append(leaf)
+		for glass in [false,true]:
+			var poses := []
+			for x in [-36,-12,12,36]:
+				for side in [-1,1]:
+					for offset in [-9.58,9.58]:
+						var size := Vector3(0.43,0.74,0.025) if glass else Vector3(0.65,2.15,0.042)
+						var at := Vector3(x+offset+direction*0.342,2.34 if glass else 1.84,side*(1.63 if glass else 1.59))
+						size.z = 1
+						poses.append(Transform3D(Basis(Vector3.UP,PI if side<0 else 0.0)*Basis.from_scale(size),at))
+			var mesh := QuadMesh.new()
+			mesh.material = Materials.surface("glass",Color("#25435b"),false) if glass else Materials.surface("painted",Color("#cf474d"),false)
+			_instances(mesh,poses,leaf)
+	_slide_doors()
 
-func find_game_grip(eye: Vector3, direction: Vector3, near: Vector3) -> Node3D:
-	var best: Node3D
-	var score := 0.965
-	for marker in game_grips:
-		if marker.global_position.distance_to(near)>1.05:
-			continue
-		var aim := marker.global_position-eye
-		if aim.length_squared()<0.001:
-			continue
-		var alignment := aim.normalized().dot(direction)
-		if alignment>score:
-			score = alignment
-			best = marker
-	return best
+func _slide_doors() -> void:
+	for i in _doors.size():
+		_doors[i].position.x = (i*2-1)*0.63*_opening
+
+func joint_at(point: Vector3) -> int:
+	var p := to_local(point)
+	if absf(p.z)>1.55:
+		return -1
+	for i in JOINTS.size():
+		if absf(p.x-JOINTS[i])<=JOINT_HALF:
+			return i
+	return -1
+
+func show_pose(index: int) -> void:
+	if index<0:
+		if preview!=null:
+			preview.hide()
+		return
+	if preview==null:
+		preview = preload("res://player_avatar.gd").new()
+		add_child(preview)
+		var green := StandardMaterial3D.new()
+		green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		green.no_depth_test = true
+		green.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		green.albedo_color = Color(0.16,1.0,0.42,0.55)
+		var glow := OmniLight3D.new()
+		glow.light_color = Color("#38ff86")
+		glow.light_energy = 1.15
+		glow.omni_range = 1.65
+		glow.position.y = 0.55
+		preview.add_child(glow)
+		for mesh in preview.find_children("*","MeshInstance3D",true,false):
+			mesh.material_override = green
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		preview.update_motion(1.0,0.0,false,true,false,0.0,true)
+		if preview._anim!=null:
+			preview._anim.advance(0.3)
+			preview._anim.pause()
+		preview.grip_mask = 3
+		preview._process(0)
+		preview.set_process(false)
+	preview.position = Vector3(JOINTS[index],3.64,0.0)
+	preview.show()

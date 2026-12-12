@@ -27,7 +27,9 @@ func build(target: Node3D) -> void:
 	district("НОВЫЕ ЖК",Vector3(194,0,-77),Vector2(192,102))
 	for i in 3:
 		var x := 125.0 + i*66.0
+		if world.staged: await world.progress.call(46+i*4,"Жилые корпуса   %d / 6" % (i*2+1))
 		ResidentialTower.new().build(self,Vector3(x,0,-101),23+int(i == 1)*3,i*2+1)
+		if world.staged: await world.progress.call(48+i*4,"Жилые корпуса   %d / 6" % (i*2+2))
 		ResidentialTower.new().build(self,Vector3(x,0,-49),21-int(i == 1)*3,i*2+2)
 		walkway(Vector3(x+18,0,-76),Vector2(4,104))
 		world._lawn(Vector2(x,-76),Vector2(31,26))
@@ -39,7 +41,8 @@ func build(target: Node3D) -> void:
 			world._bench(Vector3(x,0,z+2.6),0.0)
 
 	district("ДЕЛОВОЙ КВАРТАЛ",Vector3(192,0,120),Vector2(131,116))
-	Skyline.new().build(self)
+	var district_towers := Skyline.new()
+	await district_towers.build(self)
 	bridge()
 	for x in [141,175,203,244]:
 		world._bench(Vector3(x,0,124),0.0)
@@ -48,8 +51,12 @@ func build(target: Node3D) -> void:
 	civic_square()
 	neighborhood_blocks()
 	fill_city_blocks()
+	if world.staged: await world.progress.call(70,"Вокзал и набережная")
 	station()
 	riverfront()
+	if world.staged: await world.progress.call(74,"Верфи и Садовый квартал")
+	preload("res://south_bank.gd").new().build(self)
+	_transit()
 
 func neighborhood_blocks() -> void:
 	# Two planted courtyard blocks sit between the old center and the western avenue.
@@ -281,13 +288,13 @@ func station() -> void:
 		for bay in range(-2,3):
 			world._box(wing+Vector3(bay*5.25,3.65,-8.56),Vector3(2.65,4.3,0.14),"#547580")
 	world._box(at+Vector3(0,9.25,0),Vector3(23,0.44,19),roof,true)
-	world._box(at+Vector3(0,6.0,0),Vector3(7,5.8,0.36),"#648692")
+	_concourse(at)
 	# Glass above the central ground-level passage.
 	world._box(at+Vector3(0,5.5,-8.68),Vector3(16,5.2,0.18),"#547580",true)
 	for x in [-9,-6,-3,3,6,9]:
 		world._box(at+Vector3(x,4.0,-8.86),Vector3(0.34,8,0.34),stone,true)
 	world._box(at+Vector3(0,9.85,-0.8),Vector3(8.5,1.1,7.2),stone)
-	add_sign("ВОКЗАЛ",at+Vector3(0,8.3,-8.81),0.030,PI)
+	add_sign("ВОКЗАЛ",at+Vector3(0,8.48,-9.21),0.023,PI)
 	walkway(Vector3(-51,0.027,141),Vector2(6,23))
 	for x in [-108,15]:
 		walkway(Vector3(x,0.028,142),Vector2(4,52))
@@ -302,13 +309,20 @@ func station() -> void:
 	for z in [151,166]:
 		world._box(Vector3(-51,0.105,z),Vector3(111,0.27,5),"#c4c0af",true)
 		world._box(Vector3(-51,0.251,z+2.25),Vector3(109,0.022,0.19),"#e7b852")
+		world._box(Vector3(-51,0.251,z-2.25),Vector3(109,0.022,0.19),"#e7b852")
+		for edge in [-1,1]:
+			world._box(Vector3(-51,3.14,z+edge*2.08),Vector3(94,0.32,0.09),"#36434a")
 		for x in [-91,-74,-61,-39,-20,-7]:
+			world._box(Vector3(x,2.90,z),Vector3(0.21,0.19,3.95),"#36434a")
+			world._box(Vector3(x+3,2.98,z-0.8),Vector3(4.7,0.04,0.12),"#ffe4b2")
+			world._box(Vector3(x-1.5,2.56,z),Vector3(2.4,0.68,0.13),"#243740")
+			add_sign("ПУТЬ 1" if z==151 else "ПУТЬ 2",Vector3(x-1.5,2.56,z-0.08),0.007,PI)
 			world._box(Vector3(x,1.65,z),Vector3(0.15,2.8,0.15),"#4a626c",true)
 			world._bench(Vector3(x+2,0.24,z+0.6),0.0)
-		world._box(Vector3(-51,3.12,z),Vector3(91,0.23,4.2),"#557789",true)
+		world._box(Vector3(-51,3.12,z),Vector3(94,0.23,4.2),"#557789",true)
 	platform_ramp(Vector3(-51,0.105,147.5))
 	platform_ramp(Vector3(2,0.105,147.5))
-	world._box(Vector3(2,0.10,158),Vector3(3.8,0.26,20),"#928d80",true)
+	world._box(Vector3(2,0.10,158.5),Vector3(3.8,0.26,10),"#928d80",true)
 
 func platform_ramp(at: Vector3) -> void:
 	var basis := Basis(Vector3.RIGHT, -atan2(0.27, 2.0))
@@ -352,3 +366,72 @@ func add_sign(caption: String, at: Vector3, text_size: float, yaw := 0.0) -> voi
 	label.modulate = Color("#fff4d8")
 	label.no_depth_test = false
 	world.add_child(label)
+
+func _concourse(at: Vector3) -> void:
+	# Leave a six-metre central aisle clear from the square to the gates.
+	world._surface(at,Vector2(20,18),"#c9bfab",world.Surface.PATH)
+	world._box(at+Vector3(0,8.44,-8.98),Vector3(19.9,1.04,0.41),"#243740",true)
+	world._box(at+Vector3(0,3.04,-10.45),Vector3(19.6,0.24,3.50),"#36434a",true)
+	world._box(at+Vector3(0,2.9,-12),Vector3(18.9,0.05,0.11),"#ffe4b2")
+	for side in [-1,1]:
+		var x: float = side*7.9
+		for z in [-6,-2,2,6]:
+			world._box(at+Vector3(side*9.67,4.45,z),Vector3(0.56,8.9,0.56),"#cbb391",true)
+			world._box(at+Vector3(side*4.96,8.77,z),Vector3(9.92,0.40,0.28),"#53616a")
+			world._box(at+Vector3(side*4.8,8.54,z),Vector3(6.7,0.07,0.16),"#ffe4b2")
+		world._box(at+Vector3(x,1.78,-3.3),Vector3(3.4,3.56,2.5),"#36434a",true)
+		world._box(at+Vector3(x,1.85,-4.59),Vector3(3.1,1.51,0.10),"#78949a")
+		world._box(at+Vector3(x,1.06,-4.8),Vector3(3.6,0.14,0.62),"#b58a54",true)
+		add_sign("КАССЫ" if side==1 else "КОФЕ",at+Vector3(x,3,-4.59),0.011,PI)
+		for z in [1.5,4.5]:
+			for dx in [4.5,7.3]:
+				world._bench(at+Vector3(side*dx,0,z),PI)
+		for i in 4:
+			world._box(at+Vector3(side*(4.4+i*1.16),1.02,7.7),Vector3(1.11,2.04,0.64),"#34576a",true)
+			for row in 3:
+				world._box(at+Vector3(side*(4.4+i*1.16),0.31+row*0.68,7.36),Vector3(0.97,0.59,0.05),"#86989b")
+		for dx in range(12,40,4):
+			world._box(at+Vector3(side*dx,3.44,-8.73),Vector3(0.28,6.88,0.44),"#d0c8b7")
+		world._box(at+Vector3(side*25,6.6,-8.79),Vector3(29.8,0.2,0.21),"#36434a")
+		world._box(at+Vector3(side*25,0.55,-8.7),Vector3(29.7,1.1,0.38),"#53616a",true)
+	for z in [-1,6]:
+		var lamp := OmniLight3D.new()
+		lamp.position = at+Vector3(0,5.7,z)
+		lamp.omni_range = 12
+		lamp.light_color = Color("#ffdfb4")
+		lamp.light_energy = 1.6
+		lamp.distance_fade_enabled = true
+		lamp.distance_fade_begin = 35
+		world.add_child(lamp)
+	world._box(at+Vector3(0,4.31,5),Vector3(6,1.14,0.18),"#243740")
+	add_sign("ПУТИ 1–2   ↑",at+Vector3(0,4.31,4.89),0.013,PI)
+	add_sign("ВЫХОД   ↑",at+Vector3(0,4.31,5.11),0.013)
+
+# A small clickable departure board at the starting courtyard and a return
+# terminal at each destination. Arrivals stay clear of kiosks and roads.
+func _transit() -> void:
+	var start := Vector3(6,0,26)
+	var stops := [
+		["ВОКЗАЛ",Vector3(-51,0,111)],
+		["ВЕРФИ",Vector3(-54,0,338)],
+		["САДОВЫЙ",Vector3(164,0,337)],
+		["ЖК",Vector3(143,0,-88)],
+		["СИТИ",Vector3(193,0,116)]]
+	_shelter(start,5)
+	for i in stops.size():
+		var at: Vector3 = stops[i][1]
+		var name: String = stops[i][0]
+		var panel := start+Vector3((i-2)*1.78,1.35,0)
+		terminal(panel,"Поехать · "+name,at+Vector3(0,0.12,1.65),"#243740")
+		add_sign(name,panel+Vector3(0,0,0.19),0.006)
+		_shelter(at,1)
+		terminal(at+Vector3.UP*1.35,"Вернуться во двор",start+Vector3(0,0.12,1.65),"#243740")
+		add_sign("ВО ДВОР",at+Vector3(0,1.35,0.19),0.006)
+
+func _shelter(at: Vector3, count: int) -> void:
+	var half := count*0.89+0.12
+	for side in [-1,1]:
+		world._box(at+Vector3(side*half,1.35,0),Vector3(0.15,2.7,0.16),"#36434a",true)
+	world._box(at+Vector3(0,2.77,0.40),Vector3(half*2+0.45,0.17,1.9),"#34576a",true)
+	world._box(at+Vector3(0,2.28,0),Vector3(half*2,0.72,0.15),"#36434a")
+	add_sign("МАРШРУТЫ" if count>1 else "ОСТАНОВКА",at+Vector3(0,2.27,0.1),0.007)

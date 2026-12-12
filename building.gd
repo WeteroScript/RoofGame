@@ -295,6 +295,21 @@ func _roof(h: float) -> void:
 	var hatch := Hatch.new()
 	hatch.position = Vector3(-3.30,h,4.55)
 	add_child(hatch)
+	# Roof landmarks leave the centre beacon and the exit clear.
+	if floors==9:
+		for x in [-12,-9,9,12]:
+			_box(Vector3(x,h+0.62,3.8),Vector3(2.65,0.13,2.1),"door_frame",false,Basis(Vector3.RIGHT,0.35))
+			for z in [3.15,4.45]:
+				_box(Vector3(x,h+0.22,z),Vector3(2.32,0.44,0.13),"steel")
+	elif floors==12:
+		for x in [-9,9]:
+			_box(Vector3(x,h+0.25,4.5),Vector3(3.2,0.5,1.6),"wood",true)
+			_box(Vector3(x,h+0.72,4.5),Vector3(3,0.60,1.45),"green")
+	else:
+		_box(Vector3(7,h+3.75,4),Vector3(0.18,7.5,0.18),"steel",true)
+		for height in [4.6,5.8,7.0]:
+			_box(Vector3(7,h+height,4),Vector3(2.5,0.08,0.11),"steel")
+		_box(Vector3(7,h+7.5,4),Vector3(0.22,0.28,0.22),"lit")
 	# Lift machinery and ventilation above the shaft, clear of the roof doorway.
 	_box(Vector3(3,h+0.91,3.9),Vector3(2.65,1.82,2.52),"plaster",true)
 	_box(Vector3(3,h+1.87,3.9),Vector3(2.90,0.15,2.77),"tar",true)
