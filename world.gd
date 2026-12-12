@@ -10,6 +10,7 @@ const Materials = preload("res://surface_materials.gd")
 const GameClock = preload("res://game_clock.gd")
 const Railway = preload("res://railway.gd")
 var game_clock := GameClock.new()
+var city_lights := preload("res://city_lights.gd").new()
 
 enum Surface { PAVEMENT, LAWN, CURB, PATH, PLAYGROUND, ROAD, BUILDING }
 
@@ -43,6 +44,8 @@ func _ready() -> void:
 	player.position = Vector3(0, 0.12, 33)
 	player.rotation.y = 0.0
 	add_child(player)
+	city_lights.player = player
+	add_child(city_lights)
 
 
 func _add_house(floor_count: int, at: Vector3, yaw: float, house_name := "") -> void:
@@ -53,6 +56,8 @@ func _add_house(floor_count: int, at: Vector3, yaw: float, house_name := "") -> 
 	house.position = at
 	house.rotation.y = yaw
 	add_child(house)
+	if house_name.is_empty():
+		city_lights.houses.append(house)
 	var footprint := Vector2(house.width,16)
 	if absf(sin(yaw)) > 0.5:
 		footprint = Vector2(footprint.y,footprint.x)
